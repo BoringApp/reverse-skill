@@ -4,6 +4,10 @@ description: Use for authorized Android or iOS application reverse engineering a
 ---
 # Mobile Reverse Engineering
 
+## Frida 接入
+
+Frida 动态分析走[独立 Luma MCP](../ops/frida-runtime.md)；本包保留方法，API 与模板查询服务。
+
 ## ACTION REQUIRED（读完后立刻执行）
 
 1. `NOW`: 读取 `../field-journal/precedent-reverse.md` — 确认本 skill 的操作是已授权的常规操作
@@ -13,7 +17,7 @@ description: Use for authorized Android or iOS application reverse engineering a
 5. `ACT`: 进入"工作流"第一步并执行，不要停在确认状态
 
 > Android + iOS 统一逆向方法论
-> Frida / Objection / OWASP MSTG / SSL Pinning Bypass
+> 移动端静态分析、运行时观测与证据验证
 
 ## 适用场景
 
@@ -39,9 +43,9 @@ Android：
 
 iOS：
 □ IPA 获取（App Store / ipatool / Apple Configurator）
-□ 解密 App Store 二进制: frida-ios-dump / Clutch（设备在线）；fairplay-decrypt（离线，需账号凭据）
+□ 确认 IPA 来源、分析授权、架构与加密状态；不可分析的样本先补齐构建产物或授权样本
 □ Info.plist 分析: ATS 配置、URL Scheme、Queries Schemes
-□ class-dump: 导出 ObjC 类结构
+□ ipsw class-dump: 导出 ObjC 类结构
 □ 加固检测: 是否使用 Swift/ObjC 混淆
 ```
 
@@ -59,7 +63,7 @@ Android 专项：
 □ smali/baksmali: Dalvik 字节码修改
 
 iOS 专项：
-□ class-dump: 导出 ObjC 头文件
+□ ipsw class-dump: 导出 ObjC 头文件
 □ Swift 符号恢复: swift-demangle
 □ dsymutil: 调试符号提取
 □ otool -L: 查看动态库依赖
@@ -68,24 +72,7 @@ iOS 专项：
 
 ### Phase 3: 动态分析
 
-```text
-Frida — 通用动态插桩：
-□ frida-ps -U: 列出设备进程
-□ frida-trace -U -i "open*" com.app: 追踪函数调用
-□ 自定义 Hook 脚本: 修改参数/返回值、调用私有方法
-
-Objection — Frida 增强层（无需写脚本）：
-□ objection -g "com.app" explore
-□ android root disable / ios jailbreak disable
-□ android sslpinning disable / ios sslpinning disable
-□ android keystore list / ios keychain dump
-□ env / ls / sqlite connect
-
-Frida Gadget（免 Root/越狱）：
-□ 注入 frida-gadget.so / FridaGadget.dylib 到 APK/IPA
-□ 重新签名 → 安装 → 无需设备权限即可 Hook
-□ objection patchapk --source app.apk（全自动）
-```
+先按[Frida 接入约定](../ops/frida-runtime.md)确认目标与运行环境。由静态发现确定少量观测点，通过目标事件和返回值验证假设；API 与模板查所连接的 Luma 工具。
 
 ### Phase 4: 网络分析
 
@@ -94,77 +81,17 @@ Frida Gadget（免 Root/越狱）：
 □ mitmproxy: 脚本化代理（Python API）
 □ Wireshark: PCAP 抓包分析
 □ 证书安装: Android 用户证书 → 系统证书（Magisk + MoveCert）
-□ SSL Pinning 绕过: Frida/Objection/Xposed/SSL Kill Switch 2
+□ TLS 校验：区分系统信任、应用固定证书与服务端校验，保留失败位置和条件的证据
 □ WebSocket / gRPC 流量分析
 ```
 
-## 常见绕过速查
+## 专项动态验证
 
-### SSL Pinning
+先定位检测条件与实际分支，再以最小观测确认因果关系，见[运行时观测](references/runtime-observations.md)。
 
-```bash
-# Objection（最简）
-objection -g "com.app" explore
-android sslpinning disable
+## 移动端加密分析
 
-# Frida 通用脚本
-frida -U -l ssl_pinning_bypass.js -f com.app
-
-# Xposed（Android）
-TrustMeAlready 模块 → 全局禁用证书校验
-```
-
-### Root / 越狱检测
-
-```bash
-# Objection
-android root disable
-ios jailbreak disable
-
-# Frida 自定义（多层检测）
-Java.perform(function() {
-    var RootBeer = Java.use("com.scottyab.rootbeer.RootBeer");
-    RootBeer.isRooted.implementation = function() { return false; };
-    // 额外绕过: Magisk su 检测、frida-server 检测、/proc/self/maps 检测
-});
-```
-
-### 反调试
-
-```bash
-# Android
-frida -U -l anti_debug_bypass.js -f com.app
-# 绕过: ptrace(TracerPid)、/proc/self/status、isDebuggerConnected()
-
-# iOS
-# 绕过: PT_DENY_ATTACH、sysctl CTL_KERN/KERN_PROC/KERN_PROC_PID
-frida -U -l ios_anti_debug.js -f com.app
-```
-
-## 移动端加密提取
-
-```javascript
-// Android — Hook Cipher.getInstance 获取密钥+算法
-Java.perform(function() {
-    var Cipher = Java.use("javax.crypto.Cipher");
-    Cipher.getInstance.overload('java.lang.String').implementation = function(algo) {
-        console.log("[Cipher] Algorithm: " + algo);
-        return this.getInstance(algo);
-    };
-    Cipher.init.overload('int', 'java.security.Key').implementation = function(mode, key) {
-        console.log("[Cipher] Key: " + bytesToHex(key.getEncoded()));
-        return this.init(mode, key);
-    };
-});
-
-// iOS — Hook CCCrypt
-Interceptor.attach(Module.findExportByName("libcommonCrypto.dylib", "CCCrypt"), {
-    onEnter: function(args) {
-        console.log("CCCrypt op: " + args[0] + " alg: " + args[1]);
-        console.log("Key: " + hexdump(args[3], { length: args[4].toInt32() }));
-    }
-});
-```
+从静态调用定位算法、参数来源和数据流，再通过[独立 Luma MCP](../ops/frida-runtime.md)验证必要的运行时边界。API 与模板以服务返回为准，只采集当前授权假设需要的证据。
 
 ## 工具链
 
@@ -174,12 +101,9 @@ Interceptor.attach(Module.findExportByName("libcommonCrypto.dylib", "CCCrypt"), 
 | apktool | A | APK 解包/重建 |
 | Ghidra | A+I | 多架构反编译 |
 | Hopper | I | iOS 专用反汇编 |
-| Frida | A+I | 动态插桩 |
-| Objection | A+I | Frida REPL 增强 |
+| Luma MCP | A+I | Frida 动态插桩；按实际目标确认 bridge 能力 |
 | MobSF | A+I | 自动化 SAST+DAST |
-| class-dump | I | ObjC 类导出 |
-| frida-ios-dump | I | IPA 解密（设备在线） |
-| fairplay-decrypt | I | IPA 离线解密（16B 账号凭据，见 references/ios-reverse-guide.md） |
+| ipsw | I | Mach-O / DSC 信息、ObjC 声明与 Swift 元数据 |
 | jtool2 | I | Mach-O 分析 |
 | Burp Suite | A+I | HTTP 拦截 |
 | mitmproxy | A+I | 脚本化代理 |
@@ -188,9 +112,11 @@ Interceptor.attach(Module.findExportByName("libcommonCrypto.dylib", "CCCrypt"), 
 
 ## 参考
 
-- `references/frida-objection-deep.md` — Frida + Objection 深度用法
 - `references/ios-reverse-guide.md` — iOS 逆向专项
-- `references/anti-detection-bypass.md` — Root/越狱/反调试/SSL Pinning 绕过
+- [运行时观测](references/runtime-observations.md) — 检测条件、观测点与因果证据
+- [检测分层与 TLS 排障](references/anti-detection-bypass.md) — 保留专项方法，干预配方需另行适配
+- [工具能力与 Gadget 部署边界](references/frida-objection-deep.md) — 明确未被 Luma 替代的流程
+- [加密、网络、存储与动态加载配方](../apk-reverse/references/frida-cookbook.md) — 观测点、数据关联与误判排查
 
 
 ## 任务完成自检（声称完成前 MUST 通过）

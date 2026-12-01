@@ -150,7 +150,8 @@ PRIMARY 快路径：[skills/MASTER-ROUTING.md](skills/MASTER-ROUTING.md) · 全�
 
 - **Java / JDK** — 运行 jadx、apktool
 - **Node.js 22.12+** — JS 工具链和 MCP 服务
-- **Python 3.x** — Frida 和辅助脚本
+- **Python 3.x** — 辅助脚本
+- **Frida 动态分析** — 连接独立 [Luma MCP](skills/ops/frida-runtime.md)。
 - **代码 AI 客户端** — Claude Code、Codex、Cursor、OpenCode 或其他兼容客户端
 
 ### 安装
@@ -233,6 +234,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File skills/scripts/verify-routin
 # 冒烟与 INDEX 漂移检查
 powershell -NoProfile -ExecutionPolicy Bypass -File skills/scripts/smoke.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File skills/scripts/extract-summaries.ps1 -Check
+# Python 入口（无需 PowerShell）：
+python3 skills/scripts/extract-summaries.py --check
+# 重新生成：
+python3 skills/scripts/extract-summaries.py
 ```
 
 GitHub Actions 会在 Windows 与 Ubuntu 上执行同一套核心检查。

@@ -1,218 +1,30 @@
-# Frida + Objection 深度用法
+# 移动端动态工具与部署边界
 
-## Frida 核心 API
+执行入口统一为[独立 Luma MCP](../../ops/frida-runtime.md)。本页保留原 Frida/Objection 参考中的能力分类与部署判断，不恢复其命令入口。
 
-### Java 运行时 (Android)
+## Objection 类能力的替代情况
 
-```javascript
-Java.perform(function() {
-    // 获取类实例
-    var String = Java.use("java.lang.String");
+| 原工作流 | 当前承接方式 | 仍缺什么 |
+| --- | --- | --- |
+| 枚举进程、附加、管理 Hook | Luma 对应通用工具 | 目标连接与运行时单独验证 |
+| 枚举类、方法、对象与调用栈 | Luma API/模板及定向 instrument | 目标 bridge、加载器、对象生命周期与专项实现 |
+| 文件/沙箱浏览、文件传输 | 独立设备工具；iOS 可由 ios-suite 承担 | 设备权限、路径与一致快照，不属于 Luma 通用替代 |
+| SQLite 查询、剪贴板监测、Keychain 分析 | 专用工具或按目标实现 instrument | 未确认有对应内置工作流；作用域、访问控制和结果解释需单独处理 |
+| Root/越狱/TLS/反调试干预 | 按检测层次分析后编写最小实验 | 未确认内置一键替代，见[专项方法](anti-detection-bypass.md) |
+| Java/native/ObjC 调用 | 通用模板与自定义代码 | 签名、ABI、线程、异常及副作用，不能只按方法名调用 |
 
-    // Hook 静态方法
-    var System = Java.use("java.lang.System");
-    System.getProperty.overload('java.lang.String').implementation = function(key) {
-        console.log("System.getProperty: " + key);
-        return this.getProperty(key);
-    };
+## Server、Gadget 与部署选择
 
-    // Hook 构造函数
-    var File = Java.use("java.io.File");
-    File.$init.overload('java.lang.String').implementation = function(path) {
-        console.log("File opened: " + path);
-        return this.$init(path);
-    };
+**未被 Luma 完整替代：设备准备、Gadget 嵌入、重打包、签名和安装。** 当前 frida-luma-mcp 是连接和执行端，不会自动完成这些部署步骤。
 
-    // 枚举已加载类
-    Java.enumerateLoadedClasses({
-        onMatch: function(className) { console.log(className); },
-        onComplete: function() {}
-    });
+- Server 路线依赖设备上的服务、权限与可达通道；连接成功不等于目标可附加。
+- Gadget 路线改变应用构建/加载流程；Android 需要匹配 ABI、加载位置与打包结构，iOS 需要考虑 Mach-O 依赖加载、签名与 entitlement。
+- 不能把“免 root/越狱”理解成“无需权限或一定支持”。目标系统、签名限制和启动行为仍须验证。
+- Gadget 的连接、等待/恢复模式和初始化顺序需要独立验收；已验证的远程 server attach 不能替它背书。
+- 保留原始样本、变更记录与回退产物，比较修改前后崩溃、功能和网络行为，避免把重签名影响归因于原应用逻辑。
 
-    // 修改返回值
-    var RootDetector = Java.use("com.app.security.RootDetector");
-    RootDetector.isDeviceRooted.implementation = function() {
-        return false;
-    };
-});
-```
+## 样本获取与运行时证据
 
-### Native 层 (Android + iOS)
+APK/IPA 获取、加密段处理、DEX/metadata 提取是不同工作流。Luma 的内存读写并不自动产出完整、可重建的安装包或元数据；需独立工具或目标专用实现，并校验结构、版本、架构和完整性。
 
-```javascript
-// Hook 导出函数
-Interceptor.attach(Module.findExportByName(null, "open"), {
-    onEnter: function(args) {
-        this.path = Memory.readUtf8String(args[0]);
-    },
-    onLeave: function(retval) {
-        console.log("open(" + this.path + ") = " + retval);
-    }
-});
-
-// Hook 任意地址（通过偏移）
-var base = Module.findBaseAddress("libnative.so");
-var target = base.add(0x12345);
-Interceptor.attach(target, {
-    onEnter: function(args) {
-        console.log("Function called from: " + Thread.backtrace(this.context, Backtracer.ACCURATE)
-            .map(DebugSymbol.fromAddress).join('\n'));
-    }
-});
-
-// 修改返回值
-Interceptor.attach(Module.findExportByName(null, "strcmp"), {
-    onLeave: function(retval) {
-        if (retval.toInt32() === 0) return; // strings equal, skip
-        // Force match
-        retval.replace(0);
-    }
-});
-```
-
-### ObjC 运行时 (iOS)
-
-```javascript
-// Hook ObjC 方法
-var hook = ObjC.classes.ViewController["- viewDidLoad"];
-Interceptor.attach(hook.implementation, {
-    onEnter: function(args) {
-        console.log("viewDidLoad called");
-    }
-});
-
-// 枚举所有类
-ObjC.enumerateLoadedClasses({
-    onMatch: function(className) { console.log(className); },
-    onComplete: function() {}
-});
-
-// 调用 ObjC 方法
-var NSString = ObjC.classes.NSString;
-var str = NSString.stringWithString_("Hello from Frida");
-```
-
-## Objection 命令速查
-
-### 通用
-
-```bash
-objection -g "com.app" explore           # 启动
-objection -g "com.app" explore -q        # 静默启动（只注入不等待）
-objection patchapk --source app.apk      # 自动注入 Frida Gadget
-objection signapk --source app.apk       # 仅签名
-
-# 文件系统
-env              # 应用数据目录
-ls               # 列出文件
-file download /path/to/file  # 下载文件
-file upload local.txt /remote/path  # 上传文件
-
-# SQLite
-sqlite connect /path/to/db.sqlite
-.tables          # 列出表
-select * from users;  # 查询
-```
-
-### Android 专用
-
-```bash
-android root disable              # 绕过 Root 检测
-android sslpinning disable        # 绕过 SSL Pinning
-android hooking list classes      # 枚举类
-android hooking list class_methods com.app.Main  # 枚举方法
-android hooking watch class com.app.Main  # Hook 所有方法
-android intent launch_activity com.app.MainActivity  # 启动 Activity
-android heap search instances com.app.User  # 堆搜索
-android keystore list             # Keystore 条目
-```
-
-### iOS 专用
-
-```bash
-ios jailbreak disable             # 绕过越狱检测
-ios sslpinning disable            # 绕过 SSL Pinning
-ios keychain dump                 # 导出 Keychain
-ios nsuserdefaults get            # NSUserDefaults
-ios nsurlcache dump               # HTTP 缓存
-ios cookies get                   # 读取 Cookies
-ios pasteboard monitor            # 监听剪贴板
-ios ui dump                       # UI 层次结构
-ios plist cat Info.plist          # 读取 plist
-```
-
-## 免 Root/越狱部署
-
-### Android — Frida Gadget 注入
-
-```bash
-# 1. 解包 APK
-apktool d app.apk -o app_unpacked
-
-# 2. 下载 frida-gadget 并放入 lib 目录
-cp frida-gadget-17.x.x-android-arm64.so \
-   app_unpacked/lib/arm64-v8a/libfrida-gadget.so
-
-# 3. 在 smali 中注入 System.loadLibrary("frida-gadget")
-# 修改主 Activity 的 onCreate 或 attachBaseContext
-
-# 4. 重建并签名
-apktool b app_unpacked -o app_patched.apk
-uber-apk-signer -a app_patched.apk
-
-# 5. Objection 自动化
-objection patchapk --source app.apk --skip-resources
-```
-
-### iOS — Frida Gadget 注入
-
-```bash
-# 1. 解密 App Store IPA
-python3 frida-ios-dump.py -u -p com.app.target
-
-# 2. 注入 FridaGadget.dylib
-# 修改 Mach-O Load Commands，添加 @executable_path/FridaGadget.dylib
-
-# 3. 重签名
-codesign -f -s "Apple Development" Payload/App.app
-
-# 4. 通过 Xcode sideload 或 AltStore 安装
-```
-
-## SSL Pinning 绕过进阶
-
-### 多层绕过（Android）
-
-```javascript
-// 1. OkHttp CertificatePinner
-var CertificatePinner = Java.use("okhttp3.CertificatePinner");
-CertificatePinner.check.overload('java.lang.String', 'java.util.List').implementation = function() {};
-
-// 2. TrustManager 自定义
-var TrustManagerImpl = Java.use("com.android.org.conscrypt.TrustManagerImpl");
-TrustManagerImpl.verifyChain.implementation = function() { return []; };
-
-// 3. WebView SSL Error
-var SslErrorHandler = Java.use("android.webkit.SslErrorHandler");
-SslErrorHandler.proceed.implementation = function() { return this.proceed(); };
-
-// 4. Network Security Config
-// 需要修改 AndroidManifest.xml → android:networkSecurityConfig="@xml/network_security_config"
-// xml 中添加信任用户证书
-```
-
-### 多层绕过（iOS）
-
-```javascript
-// 1. NSURLSession
-var SecTrustEvaluate = Module.findExportByName("Security", "SecTrustEvaluate");
-Interceptor.replace(SecTrustEvaluate, new NativeCallback(function(trust, result) {
-    Memory.writeU32(result, 1); // kSecTrustResultProceed = 1
-    return 0; // errSecSuccess
-}, 'int', ['pointer', 'pointer']));
-
-// 2. Alamofire
-// Hook ServerTrustManager.evaluate → 始终返回 success
-```
-
-Source: Frida docs, Objection wiki, OWASP MSTG
+具体配方见[加密、网络、存储与动态加载](../../apk-reverse/references/frida-cookbook.md)，iOS 静态/运行时对应见[iOS 分析要点](ios-reverse-guide.md)。

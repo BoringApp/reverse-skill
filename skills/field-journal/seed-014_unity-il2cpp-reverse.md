@@ -27,7 +27,7 @@
 5. 拿到关键方法的偏移 → IDA 跳过去看反汇编 / 反编译
 6. 选择修改方式：
    - **静态 patch**：直接 IDA 把判断改成 `mov w0, #1; ret`
-   - **动态 hook**：Frida 接 il2cpp 方法（用 Frida-Il2CppBridge）
+   - **动态 hook**：通过独立 Luma MCP 验证 IL2CPP 方法，先确认 bridge 与方法定位依据
 7. 重打包验证 / 注入验证
 
 ## 踩坑记录
@@ -37,7 +37,7 @@
 | Il2CppDumper 报 metadata 版本不支持 | 新版 Unity 改了 metadata 格式 | 升级 Il2CppDumper 到最新 / 用 Il2CppInspectorRedux 替代 | 30min |
 | global-metadata.dat 加密了 | 用了 AntiCheatToolkit / 自定义加密 | 找游戏初始化时的解密函数（通常在 il2cpp_init 周围）→ Frida 在 mmap 后 dump | 2h |
 | dump.cs 看到方法名但 IDA 没匹配 | script.json 与 so 不一致 | 必须用同一次 dump 的产物；换 IDA 时清缓存 | 20min |
-| Frida hook IL2CPP 方法报错 | IL2CPP 方法不是标准 Java/ObjC，要算 method offset | 用 frida-il2cpp-bridge 库，不要硬写 Interceptor.attach | 1h |
+| Frida hook IL2CPP 方法报错 | IL2CPP 方法不是标准 Java/ObjC，要算 method offset | 查询当前 MCP 的 bridge 支持，核对签名与地址 | 1h |
 | Patch 后游戏闪退 | 校验文件 hash 或 anti-tamper | 找 hash 校验逻辑也 patch 掉，或用 hook 不改文件 | 2h |
 | 重打包后启动崩溃 | apksigner v2 签名不能改字节后再签 | 删 META-INF + apktool b + apksigner sign 一气 | 30min |
 
@@ -45,43 +45,21 @@
 
 - **Il2CppDumper** 老牌但仍是默认选择
 - **Il2CppInspectorRedux** 更现代，支持新 Unity，能输出 IDA / Ghidra / Binary Ninja 多种插件脚本
-- **frida-il2cpp-bridge** 是 IL2CPP 上 hook 的事实标准，比裸 Frida 强 N 倍
+- IL2CPP 动态分析需核对当前 MCP 的 bridge、编译依赖和目标 Unity 版本
 - **DnSpy** / **dnSpyEx** 用于看 DummyDll（dump 出来的伪 .NET assembly）
 - **UnityCheat** 系列辅助工具（GameGuardian 系不展开）
 
 ## 关键代码/命令
 
-frida-il2cpp-bridge hook 示例：
+动态验证使用[独立 Luma MCP](../ops/frida-runtime.md)。先查询当前服务支持的 instrument 与编译依赖；IL2CPP bridge 的可用性需单独确认，不能从 Java/ObjC bridge 的可用性推断。
 
-```typescript
-// hook.ts
-import "frida-il2cpp-bridge";
+**未完整替代：IL2CPP 业务方法模板、metadata 提取和对象布局恢复。** 保留以下适配要点：
 
-Il2Cpp.perform(() => {
-    const Assembly = Il2Cpp.domain.assembly("Assembly-CSharp").image;
-
-    // hook static method
-    const PlayerData = Assembly.class("PlayerData");
-    PlayerData.method("AddCoin").implementation = function (n: number) {
-        console.log("[+] AddCoin called with:", n);
-        return this.method("AddCoin").invoke(99999); // 改成 99999
-    };
-
-    // hook instance method
-    const Purchase = Assembly.class("Purchase");
-    Purchase.method("VerifyReceipt").implementation = function () {
-        console.log("[+] VerifyReceipt → always true");
-        return true;
-    };
-});
-```
-
-```bash
-# 编译 + 注入
-npm install frida-il2cpp-bridge
-frida-compile hook.ts -o hook.js
-frida -U -f com.target.game -l hook.js --no-pause
-```
+- 将 assembly、image、class、方法名和完整签名连起来，核对静态/实例方法、重载、泛型与 thunk；不能只按名称选第一个结果。
+- 方法偏移必须对应同一构建的 native 库与 metadata；DummyDll 提供声明线索，不等于恢复了原始 C# 实现。
+- 动态读写对象或调用方法前确认运行时初始化、线程附着、对象存活与参数布局；第三方 bridge 需要独立依赖与兼容性验证。
+- 提取 metadata 时记录生成/解密时点与采集范围，并用静态工具验证结构；读到一段内存不等于可用 metadata。
+- 改变业务返回值只证明当前客户端路径的变化，不证明服务器接受结果或完成交易；用授权测试数据验证实际边界。
 
 IDA 静态 patch：
 
@@ -95,8 +73,8 @@ IDA 静态 patch：
 ## 对本包的改进建议
 
 - `reverse-engineering/SKILL.md` 已覆盖 Unity，但缺 IL2CPP **完整工作链** 案例
-- `reverse-engineering/references/il2cpp-cheatsheet.md` 单独成文：dump 工具对比、frida-bridge 模板、加密 metadata 处理
-- bootstrap manifest 增加 frida-il2cpp-bridge
+- `reverse-engineering/references/il2cpp-cheatsheet.md` 单独成文：dump 工具对比、运行时证据关联、加密 metadata 处理
+- 动态运行环境由独立 MCP 管理，不在本包安装 bridge
 
 ## 可复用的模式/脚本片段
 
@@ -122,13 +100,13 @@ IDA 静态 patch：
 
 ## 进化动作
 - [ ] reverse-engineering/references 增加 il2cpp 完整章节
-- [ ] bootstrap-manifest 加入 frida-il2cpp-bridge / Il2CppInspectorRedux
+- [ ] 评估静态元数据工具 Il2CppInspectorRedux
 - [x] 路由矩阵已含 Unity / IL2CPP
 
 ## 环境信息
 - Windows / macOS（运行 Il2CppDumper 用），目标设备 Android arm64
 - IDA Pro 7.7+ 或 Ghidra 11+
-- frida-tools 16.x, frida-il2cpp-bridge 0.9+
+- 动态运行时及 bridge 版本以实际连接的 MCP 为准
 - Unity 版本: 2019.x - 2022.x（不同版本 metadata 格式略异）
 
 ## 脱敏要求

@@ -154,6 +154,12 @@ jobs:
             echo "syntax OK: $f"
           done < <(git ls-files '*.sh')
 
+      - name: Python skill index checks
+        shell: bash
+        run: |
+          python3 skills/scripts/extract-summaries.py --check
+          python3 -B -m unittest discover -s skills/scripts/tests -p 'test_extract_summaries.py'
+
       - name: Kali pwntools discovery regression
         shell: bash
         run: bash kali/scripts/test-pwntools-discovery.sh

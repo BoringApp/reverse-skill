@@ -17,7 +17,7 @@
 | 目标类型 | 推荐入口 | 备选方案 |
 |---------|---------|---------|
 | APK / Android 应用 | `mobile-reverse/SKILL.md` — Frida/Objection/MobSF 全平台移动逆向 | `apk-reverse/` — 静态分析、jadx 反编译；可选已许可的 JEB Pro 交叉验证 |
-| iOS / IPA 应用 | `mobile-reverse/SKILL.md` — iOS 逆向 + Frida/Objection | `mobile-reverse/references/ios-reverse-guide.md` — iOS 专项 |
+| iOS / IPA 应用 | `mobile-reverse/SKILL.md` — iOS 静态分析 + Luma MCP | `mobile-reverse/references/ios-reverse-guide.md` — iOS 专项 |
 | 二进制 exe/dll/so/elf | `ida-reverse/` — IDA Pro 反编译 | `radare2/` — CLI 分析，或 `reverse-engineering/tools.md` — GDB/Unicorn |
 | JavaScript / Web 前端 | `js-reverse/` — 5 阶段工作流 | anything-analyzer MCP 的浏览器工具，或 jshookmcp 的浏览器/CDP/Hook 能力 |
 | HTTP 抓包 / 浏览器采样 / 请求重放 | anything-analyzer MCP（23816） | Reqable MCP、`js-reverse/`、jshookmcp 或 `competition-web-runtime/` |
@@ -51,7 +51,7 @@
 |--------|---------|
 | "反编译/IDA 看一下" | `ida-reverse/SKILL.md` — IDA MCP 工作流 |
 | "还原源码/还原为汇编/逆向还原" | `reverse-engineering/SKILL.md` — 通用逆向 + `ida-reverse/` 或 capstone 静态反汇编 |
-| "Frida hook 一下/动态注入" | `reverse-engineering/tools-dynamic.md` — Frida 章节 |
+| "Frida hook 一下/动态注入" | `ops/frida-runtime.md` — 独立 Luma MCP |
 | "radare2 / r2 分析" | `radare2/SKILL.md` — CLI 工作流 |
 | "找前端签名/加密参数" | `js-reverse/SKILL.md` — Observe→Capture→Rebuild |
 | "jshookmcp / JS hook / CDP 调试" | `js-reverse/SKILL.md` — 仍走同一条 JS/Web 逆向链路；调用前先确认该 MCP server 已下载、已注册到客户端、已启用 |
@@ -202,9 +202,9 @@
 | "CI/CD 安全/管道审计/构建完整性" | `supply-chain-security/references/cicd-pipeline-security.md` — 管道安全 |
 | "容器安全/镜像扫描/Trivy/Cosign" | `supply-chain-security/SKILL.md` — 容器安全章节 |
 | "gitleaks/密钥扫描/凭证泄漏" | `supply-chain-security/SKILL.md` — CI/CD 管道安全 |
-| "iOS 逆向/IPA/Objective-C/Swift/Mach-O" | `mobile-reverse/SKILL.md` — iOS 逆向 + Frida/Objection |
-| "Frida/Objection/动态插桩/SSL Unpinning" | `mobile-reverse/references/frida-objection-deep.md` — Frida 深度用法 |
-| "Root 检测绕过/越狱检测绕过/反调试移动端" | `mobile-reverse/references/anti-detection-bypass.md` — 多层绕过 |
+| "iOS 逆向/IPA/Objective-C/Swift/Mach-O" | `mobile-reverse/SKILL.md` — iOS 静态分析 + Luma MCP |
+| "Frida/Objection/动态插桩/SSL Unpinning" | `ops/frida-runtime.md` — 独立 MCP 接入 |
+| "Root 检测绕过/越狱检测绕过/反调试移动端" | `mobile-reverse/references/runtime-observations.md` — 检测条件与运行时证据 |
 | "移动安全测试/MSTG/OWASP Mobile" | `mobile-reverse/SKILL.md` — OWASP MASTG 方法论 |
 | "YARA 规则/Sigma 规则/行为检测规则" | `malware-analysis/references/yara-sigma-rules.md` — 规则编写方法论 |
 | "沙箱分析/CAPE/Joe Sandbox/恶意软件沙箱" | `malware-analysis/references/sandbox-orchestration.md` — 沙箱编排 |
@@ -217,7 +217,7 @@
 | IDA Pro (idapro_*) | `ida-reverse/` — MCP HTTP 服务器 + 72 工具 |
 | radare2 (r2/rabin2/rasm2) | `radare2/` — CLI + recon.ps1 |
 | jadx / apktool | `apk-reverse/` — decode.ps1 / manifest-summary.ps1 |
-| Frida | `reverse-engineering/tools-dynamic.md` |
+| Frida | `ops/frida-runtime.md` |
 | GDB / rr（通用调试） | `reverse-engineering/tools.md` |
 | Ghidra (headless) | `reverse-engineering/tools.md` + Ghidra MCP（免费 IDA 替代，可通过 bootstrap 自动注册） |
 | Binary Ninja / binary-ninja-mcp | `binary-ninja-reverse/` — 商业 GUI/API + 显式启用的社区 MCP 回环桥 |
@@ -273,9 +273,9 @@
 | OWASP Dependency-Track | `supply-chain-security/` — 企业级持续 SCA 监控 |
 | Gitleaks / truffleHog | `supply-chain-security/` — 密钥/凭证扫描 |
 | Cosign / SLSA | `supply-chain-security/` — 构建签名与溯源 |
-| Frida / Objection | `mobile-reverse/` — 动态插桩 + Frida Gadget 注入 |
+| Luma MCP / Frida | `mobile-reverse/` — 动态分析与独立部署边界 |
 | JADX / apktool / MobSF | `mobile-reverse/` — Android 静态分析 |
-| class-dump / jtool2 / Hopper | `mobile-reverse/` — iOS 静态分析 |
+| ipsw / jtool2 / Hopper | `mobile-reverse/` — iOS 静态分析 |
 | CAPE Sandbox / ASD Azul | `malware-analysis/` — 沙箱自动化编排 |
 | YARA / FLOSS | `malware-analysis/` — 模式匹配 + 字符串去混淆 |
 | Sigma / Sigma CLI | `malware-analysis/` — SIEM 行为检测规则 |
@@ -310,7 +310,7 @@ APK 逆向路径：
   ↓ 如果核心在 .so
   ida-reverse/ 或 radare2/ → so 分析
   ↓ 如果需动态验证
-  apk-reverse/scripts/frida-run.ps1 → Frida Hook
+  ops/frida-runtime.md → Luma MCP → Frida Hook
 
 前端 JS 逆向路径：
   js-reverse/Observe → 定位目标请求

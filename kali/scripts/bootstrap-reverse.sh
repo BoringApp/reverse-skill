@@ -6,7 +6,7 @@
 #   bash bootstrap-reverse.sh <capability1> [capability2] ... [--start-services] [--skip-refresh]
 #
 # 示例:
-#   bash bootstrap-reverse.sh jadx apktool frida
+#   bash bootstrap-reverse.sh jadx apktool
 #   bash bootstrap-reverse.sh idapro --start-services
 #   bash bootstrap-reverse.sh jshookmcp anything-analyzer
 
@@ -30,7 +30,7 @@ for arg in "$@"; do
         --start-services) START_SERVICES=true ;;
         --skip-refresh) SKIP_REFRESH=true ;;
         --list|-l)
-            echo "jadx apktool jeb-pro frida frida-ps idalib-mcp jshookmcp reqable-mcp xquik-mcp anything-analyzer idapro r2 rabin2 adb agent-browser ghidra-mcp seclists proxycat burpsuite-mcp nmap pentestswarm pwntools bkcrack"
+            echo "jadx apktool jeb-pro frida-luma idalib-mcp jshookmcp reqable-mcp xquik-mcp anything-analyzer idapro r2 rabin2 adb agent-browser ghidra-mcp seclists proxycat burpsuite-mcp nmap pentestswarm pwntools bkcrack"
             echo "mcp-kali-server metasploitmcp hexstrike-ai adaptixc2 atomic-operator sstimap xsstrike wpprobe fluxion gef coercer evil-winrm-py netexec responder bloodhound certipy"
             exit 0
             ;;
@@ -45,7 +45,7 @@ if [[ ${#CAPABILITIES[@]} -eq 0 ]]; then
     echo "可用能力:"
     echo ""
     echo "  [逆向分析]"
-    echo "    jadx apktool jeb-pro frida frida-ps idalib-mcp r2 rabin2 adb gef pwntools"
+    echo "    jadx apktool jeb-pro frida-luma idalib-mcp r2 rabin2 adb gef pwntools"
     echo ""
     echo "  [渗透测试 - 经典工具]"
     echo "    nmap sqlmap hashcat hydra gobuster ffuf msfconsole nuclei"
@@ -398,6 +398,12 @@ install_manifest_release() {
 ensure_capability() {
     local name="$1"
     local verify_command="$name"
+    if [[ "$name" == "frida-luma" ]]; then
+        log_warn "$(manifest_field frida-luma manualInstallHint)"
+        LAST_CAPABILITY_MANUAL=true
+        MANUAL_REQUIRED=true
+        return 0
+    fi
     if [[ "$name" == "pwntools" ]]; then
         verify_command="pwn"
     fi
@@ -535,9 +541,6 @@ ensure_capability() {
             ;;
 
         # ─── pip 安装 ───
-        frida|frida-ps)
-            install_pip_package "frida-tools==14.10.4"
-            ;;
         idalib-mcp)
             install_pip_package "ida-pro-mcp" "git+https://github.com/mrexodia/ida-pro-mcp.git@f82e6e2517a161b77e738951c3071cd446480ba0"
             log_info "运行 ida-pro-mcp --install 完成 IDA 插件安装"

@@ -1,70 +1,21 @@
-# Frida Bypass Kit — Android 通用安全绕过框架
+# 第三方 Frida 配方的选择与验证
 
-> 来源：[FridaBypassKit](https://github.com/okankurtuluss/FridaBypassKit)（2025）
-> 适用场景：APK 动态分析时需要绕过 root 检测、SSL pinning、模拟器检测、反调试
+**替代状态：未确认 Luma 内置等价的通用绕过套件。** 支持加载自定义 instrument、安装依赖或访问第三方脚本，不代表脚本已随项目交付、经过审查或适配当前目标。
 
-## 概述
+保留原套件涉及的四类分析问题；具体检测分层见[环境与校验分析](../../mobile-reverse/references/anti-detection-bypass.md)。
 
-FridaBypassKit 是一个集成了四大绕过能力的 Frida 脚本，无需针对特定 APP 定制，开箱即用。
+| 问题 | 先定位什么 | 验证边界 |
+| --- | --- | --- |
+| Root 环境判断 | 文件、包管理器、属性、命令执行及 native 检测的结果消费者 | 不同信号可能组合；改动单个返回值不能证明整体检测路径改变 |
+| TLS 校验 | 系统信任、主机名、应用证书固定及 native 网络栈 | 返回类型、异常和证书链语义必须保持一致，不能盲用“空链” |
+| 模拟器识别 | Build、设备服务、硬件特征与业务分支 | 单个字段不是充分证据，需检查多个值之间的一致性 |
+| 调试/插桩检测 | 调试状态、时序、已加载模块与启动检查 | 崩溃也可能由探针错误引起，先比较无探针基线 |
 
-## 四大绕过能力
+## 外部配方采用条件
 
-### 1. Root 检测绕过
+1. 记录源码来源、版本和依赖，先读代码及实际修改点；旧文档中的“通用”“开箱即用”不作为兼容性证据。
+2. 将配方需要的 bridge、API 和生命周期映射到当前 Luma 模板；不能将旧脚本原样塞入 handler 并假定语义相同。
+3. 从一个明确假设和最小修改点开始，记录基线、预期变化与撤销方式，避免全套开启后无法归因。
+4. 分别验证编译、启用、实际命中、业务结果与清理。未完成目标验证时标为待适配。
 
-- Hook `File.exists()` 隐藏 su 二进制
-- 拦截 `Runtime.exec()` 的 root 检查调用
-- 从 PackageManager 隐藏 root 相关包（Magisk、SuperSU 等）
-- 修改系统属性使设备看起来未 root
-
-### 2. SSL Pinning 绕过
-
-- Hook `TrustManagerImpl.verifyChain()`
-- Hook `TrustManagerImpl.checkTrustedRecursive()`
-- 绕过证书链验证
-- 返回空证书链避免校验
-- 兼容 OkHttp、Retrofit 和自定义实现
-
-### 3. 模拟器检测绕过
-
-- 伪造 TelephonyManager 返回值
-- 返回假电话号码和运营商名称
-- 修改 Build 属性
-
-### 4. 反调试绕过
-
-- Hook `Debug.isDebuggerConnected()`
-- 阻止调试器检测
-- 绕过反调试检查
-
-## 使用方法
-
-```bash
-# 前置条件
-pip install frida-tools
-adb push frida-server /data/local/tmp/
-adb shell chmod 755 /data/local/tmp/frida-server
-adb shell su -c /data/local/tmp/frida-server &
-
-# 注入目标 APP
-frida -U -f com.example.app -l FridaBypassKit.js
-```
-
-## 其他推荐 Frida 绕过脚本
-
-| 项目 | 特点 | 链接 |
-|------|------|------|
-| httptoolkit/frida-interception-and-unpinning | 直接 MitM 所有 HTTPS 流量 | [GitHub](https://github.com/httptoolkit/frida-interception-and-unpinning) |
-| 0xCD4/SSL-bypass | 通用非定制 SSL 绕过 | [GitHub](https://github.com/0xCD4/SSL-bypass) |
-| incogbyte/ssl-bypass gist | 绕过常见 SSL pinning 方法 | [Gist](https://gist.github.com/incogbyte/1e0e2f38b5602e72b1380f21ba04b15e) |
-| Zero3141/Frida-OkHttp-Bypass | 专门针对 OkHttp CertificatePinner | [GitHub](https://github.com/Zero3141/Frida-OkHttp-Bypass) |
-
-## 与本包的集成
-
-在 `apk-reverse` 工作流中，当遇到以下情况时使用：
-
-1. APP 检测到 root 拒绝运行 → 启用 Root Detection Bypass
-2. 抓包时 HTTPS 请求看不到明文 → 启用 SSL Pinning Bypass
-3. APP 检测到模拟器拒绝运行 → 启用 Emulator Detection Bypass
-4. 附加 Frida 后 APP 崩溃 → 启用 Debug Detection Bypass
-
-推荐组合使用：先跑完整 FridaBypassKit，再针对性调整。
+本仓库不自动下载、安装或启用套件。执行与事件管理仍走[独立 Luma MCP](../../ops/frida-runtime.md)。

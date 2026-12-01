@@ -1,5 +1,7 @@
 # APK 安全测试速查
 
+Frida 动态验证通过[独立 Luma MCP](../../ops/frida-runtime.md)执行；具体 API 与探针模板从连接的服务查询。
+
 > 基于 OWASP MASTG（Mobile Application Security Testing Guide）整理。
 > 覆盖静态分析、动态分析、网络通信、数据存储、认证授权、代码保护六大维度。
 
@@ -59,59 +61,19 @@
 | Token 存储 | `SharedPreferences.getString` | 观察 token 读写 |
 | 网络请求 | `OkHttpClient.newCall` | 观察请求构造 |
 
-### 常用 Frida 一行命令
-
-```bash
-# 追踪所有加密操作
-frida-trace -U -f com.target.app -j '*Cipher*!*'
-
-# 追踪所有 HTTP 请求
-frida-trace -U -f com.target.app -j '*OkHttp*!*'
-
-# 追踪 SharedPreferences 读写
-frida-trace -U -f com.target.app -j '*SharedPreferences*!*'
-
-# 追踪所有 native 函数调用
-frida-trace -U -f com.target.app -i 'Java_*'
-```
-
-### Objection 快速命令
-
-```bash
-# 连接
-objection -g com.target.app explore
-
-# 常用命令
-android hooking list activities
-android hooking list services
-android sslpinning disable
-android root disable
-android clipboard monitor
-env                              # 查看应用目录
-sqlite connect <db_path>         # 连接数据库
-```
-
----
 
 ## 网络通信安全
 
-### 抓包配置
+### 采集方式与限制
 
-```text
-方法 1: 系统代理 + Burp/mitmproxy
-- 设置 WiFi 代理 → Burp 监听地址
-- 安装 CA 证书到设备
-- Android 7+ 需要 network_security_config 或 Frida 绕过
+| 方式 | 前置条件 | 不能据此推断的结论 |
+| --- | --- | --- |
+| 系统代理 + Burp/mitmproxy | 应用实际采用代理；配置测试 CA 与信任条件 | 安装 CA 不保证应用信任用户 CA，也不覆盖证书固定 |
+| VPN/网络层采集 | 设备允许建立采集通道，记录采集范围 | 能看到连接或加密包不等于获得 TLS 明文 |
+| 进程内观测 | 已定位网络栈、编码/加密边界与触发时点 | 看到某个缓冲区不等于还原完整请求或所有网络栈 |
 
-方法 2: VPN 模式（推荐）
-- 使用 HttpCanary / Packet Capture
-- 不需要 root，不需要配置代理
-- 但无法解密 SSL Pinning 的流量
+Luma 不自动配置代理、VPN 或证书。优先结合测试构建的网络安全配置与实际错误定位信任层次；多套网络栈可能需要分别验证。专项数据关联见[网络与 WebView](frida-cookbook.md#网络与-webview)，校验分层见[环境与校验分析](../../mobile-reverse/references/anti-detection-bypass.md)。
 
-方法 3: Frida + r2frida
-- 直接在进程内拦截网络调用
-- 不受代理/VPN 限制
-```
 
 ### 检查项
 

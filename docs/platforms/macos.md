@@ -40,7 +40,7 @@ python3 -m pipx ensurepath
 | jadx | `brew install jadx` | GitHub release ZIP | Provides `jadx` and `jadx-gui`. |
 | apktool | `brew install apktool` | official jar + wrapper | Java required. |
 | adb | `brew install android-platform-tools` | Android Studio SDK | Provides `adb`. |
-| Frida | `pipx install frida-tools` | venv + `pip install frida-tools` | Provides `frida`, `frida-ps`, `frida-trace`. |
+| Frida runtime | Independent Luma MCP | [Integration](../../skills/ops/frida-runtime.md) | Configure the endpoint in the selected MCP client. |
 | radare2 | `brew install radare2` | GitHub release / source | CLI reverse-engineering. |
 | Ghidra | `brew install ghidra` or `brew install --cask ghidra` | GitHub release ZIP | Formula/cask availability may vary. |
 | IDA Pro | manual app install | — | Usually under `/Applications/IDA Professional*.app`. |
@@ -69,14 +69,6 @@ python3 -m pipx ensurepath
 ```
 
 ## Installing common tools
-
-### Frida via pipx
-
-```bash
-pipx install frida-tools
-frida --version
-frida-ps --version
-```
 
 ### SecLists
 
@@ -180,7 +172,7 @@ The generic bootstrap is compatible with the system `/bin/bash` shipped by macOS
 Install ordinary capabilities without selecting an Agent client:
 
 ```bash
-/bin/bash skills/scripts/bootstrap-reverse.sh jadx apktool frida
+/bin/bash skills/scripts/bootstrap-reverse.sh jadx apktool
 ```
 
 For MCP registration, select the target client explicitly:
@@ -217,7 +209,6 @@ npx -v
 jadx --version || true
 apktool --version || true
 adb version || true
-frida --version || true
 r2 -v || true
 brew list --formula | grep -E 'jadx|apktool|radare2|graphviz|plantuml' || true
 bash skills/scripts/refresh-tool-index.sh

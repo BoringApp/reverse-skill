@@ -2,15 +2,6 @@
 
 ## Table of Contents
 - [Frida (Dynamic Instrumentation)](#frida-dynamic-instrumentation)
-  - [Installation](#installation)
-  - [Basic Function Hooking](#basic-function-hooking)
-  - [Anti-Debug Bypass](#anti-debug-bypass)
-  - [Memory Scanning and Patching](#memory-scanning-and-patching)
-  - [Function Replacement](#function-replacement)
-  - [Tracing and Stalker](#tracing-and-stalker)
-  - [r2frida (Radare2 + Frida Integration)](#r2frida-radare2--frida-integration)
-  - [Frida for Android/iOS](#frida-for-androidios)
-  - [Frida Memoization for Recursive Function Speedup (hxp CTF 2017)](#frida-memoization-for-recursive-function-speedup-hxp-ctf-2017)
 - [angr (Symbolic Execution)](#angr-symbolic-execution)
   - [angr Installation](#angr-installation)
   - [Basic Path Exploration](#basic-path-exploration)
@@ -43,232 +34,35 @@
 
 ## Frida (Dynamic Instrumentation)
 
-Frida injects JavaScript into running processes for real-time hooking, tracing, and modification. Essential for anti-debug bypass, runtime inspection, and mobile RE.
+通过独立 Luma MCP 执行动态插桩，见[接入约定](../ops/frida-runtime.md)。使用实时 API 查询和 handler/instrument 模板；本页不再复制 Frida API。
 
-### Installation
+### 选点与函数干预
 
-```bash
-pip install frida-tools frida
-# Verify
-frida --version
-```
+- 从比较、解析、加密或系统接口等输入输出边界入手，记录参数类型、长度、返回值、异常与调用者，先验证一个可控样本。
+- 已有符号时先解析实际模块与地址；无符号时保存模块版本、静态偏移与运行地址的换算依据，不复用另一版本的绝对地址。
+- 反调试与时间检查应先观察原始条件及其消费分支。替换函数会改变控制流，必须确认签名、调用约定、线程与副作用；通用模板不自动保证语义等价。
 
-### Basic Function Hooking
+### 内存搜索与修改
 
-```javascript
-// hook.js — intercept a function and log arguments/return value
-Interceptor.attach(Module.findExportByName(null, "strcmp"), {
-    onEnter: function(args) {
-        this.arg0 = Memory.readUtf8String(args[0]);
-        this.arg1 = Memory.readUtf8String(args[1]);
-        console.log(`strcmp("${this.arg0}", "${this.arg1}")`);
-    },
-    onLeave: function(retval) {
-        console.log(`  → ${retval}`);
-    }
-});
-```
+先限制模块、映射权限与地址范围，再检查字节模式、编码、端序及误匹配。保存地址、原始字节、长度和采样时点，模块重载后重新定位。内存读写工具已有，但结构解码、扫描策略和代码补丁不是自动完成的配方。
 
-```bash
-# Attach to running process
-frida -p $(pidof binary) -l hook.js
+代码补丁要区分数据写入与指令修改，核对架构、指令边界、内存保护和恢复方式；一次修改只验证一个假设，不能把能写入视为补丁正确。
 
-# Spawn and instrument from start
-frida -f ./binary -l hook.js --no-pause
+### 线程追踪与 radare2 联动
 
-# One-liner: hook strcmp and dump comparisons
-frida -f ./binary --no-pause -e '
-Interceptor.attach(Module.findExportByName(null, "strcmp"), {
-    onEnter(args) {
-        console.log("strcmp:", Memory.readUtf8String(args[0]), Memory.readUtf8String(args[1]));
-    }
-});
-'
-```
+Luma 有线程 trace 与 radare2 工具。先确定目标线程、开始/停止条件、函数/模块范围和事件上限；过滤系统库与高频无关路径，记录追踪造成的时序影响。只覆盖一次输入的 trace 不是完整控制流图。
 
-### Anti-Debug Bypass
+**未完整替代：原 r2frida 命令集与 Stalker 自定义分析。** 通用 trace 可以提供调用或寄存器证据，但专用事件转换、路径重建和覆盖率算法仍需适配，不能把命令名称直接映射为语义相同。
 
-```javascript
-// Bypass ptrace(PTRACE_TRACEME) — returns 0 (success) without calling
-Interceptor.attach(Module.findExportByName(null, "ptrace"), {
-    onEnter: function(args) {
-        this.request = args[0].toInt32();
-    },
-    onLeave: function(retval) {
-        if (this.request === 0) { // PTRACE_TRACEME
-            retval.replace(ptr(0));
-            console.log("[*] ptrace(TRACEME) bypassed");
-        }
-    }
-});
+### 递归函数缓存加速
 
-// Bypass IsDebuggerPresent (Windows)
-var isDbg = Module.findExportByName("kernel32.dll", "IsDebuggerPresent");
-Interceptor.attach(isDbg, {
-    onLeave: function(retval) {
-        retval.replace(ptr(0));
-    }
-});
+原 hxp CTF 2017 记录中的可复用方法是：对重复计算的确定性函数，将完整输入映射到结果，减少重复递归。实施前先用静态分析和少量运行样本确认它不依赖隐藏状态、时间、随机数或外部副作用。
 
-// Bypass timing checks — hook clock_gettime to return constant
-Interceptor.attach(Module.findExportByName(null, "clock_gettime"), {
-    onLeave: function(retval) {
-        // Force constant timestamp to defeat timing checks
-        var ts = this.context.rsi || this.context.x1; // x86 or ARM
-        Memory.writeU64(ts, 0);        // tv_sec
-        Memory.writeU64(ts.add(8), 0); // tv_nsec
-    }
-});
-```
+多参数使用完整组合键；指针参数需判断内容是否变化，不能只用地址作为键。递归和多线程调用需要各自的调用上下文，不能共用一个“当前参数”。如果函数还写出缓冲区或更新状态，只缓存返回值会改变语义。
 
-### Memory Scanning and Patching
+**需另行实现：Luma 未确认内置该缓存配方。** 用当前 API 编写后，应比较小输入的原始/缓存结果与副作用，再测较大输入；保留关闭缓存的基线。这里保留方法，不恢复固定寄存器、跳转地址或旧脚本。
 
-```javascript
-// Scan for flag pattern in memory
-Process.enumerateRanges('r--').forEach(function(range) {
-    Memory.scan(range.base, range.size, "66 6c 61 67 7b", { // "flag{"
-        onMatch: function(address, size) {
-            console.log("[FLAG] Found at:", address, Memory.readUtf8String(address, 64));
-        },
-        onComplete: function() {}
-    });
-});
-
-// Patch instruction (NOP out a check)
-var addr = Module.findBaseAddress("binary").add(0x1234);
-Memory.patchCode(addr, 2, function(code) {
-    var writer = new X86Writer(code, { pc: addr });
-    writer.putNop();
-    writer.putNop();
-    writer.flush();
-});
-```
-
-### Function Replacement
-
-```javascript
-// Replace a validation function to always return true
-var checkFlag = Module.findExportByName(null, "check_flag");
-Interceptor.replace(checkFlag, new NativeCallback(function(input) {
-    console.log("[*] check_flag called with:", Memory.readUtf8String(input));
-    return 1; // always valid
-}, 'int', ['pointer']));
-```
-
-### Tracing and Stalker
-
-```javascript
-// Trace all calls in a function (Stalker — instruction-level tracing)
-var targetAddr = Module.findExportByName(null, "main");
-Stalker.follow(Process.getCurrentThreadId(), {
-    transform: function(iterator) {
-        var instruction;
-        while ((instruction = iterator.next()) !== null) {
-            if (instruction.mnemonic === "call") {
-                iterator.putCallout(function(context) {
-                    console.log("CALL at", context.pc, "→", ptr(context.pc).readPointer());
-                });
-            }
-            iterator.keep();
-        }
-    }
-});
-```
-
-### r2frida (Radare2 + Frida Integration)
-
-```bash
-# Attach radare2 to process via Frida
-r2 frida://spawn/./binary
-
-# r2frida commands
-\ii                    # List imports
-\il                    # List loaded modules
-\dt strcmp             # Trace strcmp calls
-\dc                    # Continue execution
-\dm                    # List memory maps
-```
-
-### Frida for Android/iOS
-
-```bash
-# Android (requires rooted device or Frida server)
-adb push frida-server /data/local/tmp/
-adb shell "chmod 755 /data/local/tmp/frida-server && /data/local/tmp/frida-server &"
-
-# Hook Android Java methods
-frida -U -f com.example.app -l hook_android.js --no-pause
-```
-
-```javascript
-// hook_android.js — hook Java method
-Java.perform(function() {
-    var MainActivity = Java.use("com.example.app.MainActivity");
-    MainActivity.checkPassword.implementation = function(input) {
-        console.log("[*] checkPassword called with:", input);
-        var result = this.checkPassword(input);
-        console.log("[*] Result:", result);
-        return result;
-    };
-});
-```
-
-**Key insight:** Frida excels where static analysis fails — obfuscated code, packed binaries, and runtime-generated data. Hook comparison functions (`strcmp`, `memcmp`, custom validators) to extract expected values without reversing the algorithm. Use `Interceptor.attach` for observation, `Interceptor.replace` for modification.
-
-**When to use:** Anti-debugging bypass, extracting runtime-computed keys, hooking crypto functions to dump plaintext, mobile app analysis, packed binary inspection.
-
-### Frida Memoization for Recursive Function Speedup (hxp CTF 2017)
-
-Hook a recursive function with Frida, memoize results, and replay cached values to skip redundant computation. Fibonacci-like recursive challenges with exponential complexity become instant with memoization.
-
-```javascript
-// memo_hook.js — memoize a recursive function to skip redundant calls
-var memo = {};
-var funcAddr = ptr("0x400abc");    // Address of the recursive function
-var retAddr = ptr("0x400def");     // Address of the function's ret instruction
-
-Interceptor.attach(funcAddr, {
-    onEnter: function(args) {
-        this.key = args[0].toInt32();
-        if (memo[this.key] !== undefined) {
-            // Skip computation entirely: set return value and jump to ret
-            this.context.rax = memo[this.key];
-            this.context.rip = retAddr;
-        }
-    },
-    onLeave: function(retval) {
-        // Cache the result for future calls with the same argument
-        memo[this.key] = retval.toInt32();
-    }
-});
-```
-
-```bash
-# Usage
-frida -f ./binary -l memo_hook.js --no-pause
-```
-
-For multi-argument functions, build a composite key:
-```javascript
-Interceptor.attach(funcAddr, {
-    onEnter: function(args) {
-        this.key = args[0].toInt32() + "," + args[1].toInt32();
-        if (memo[this.key] !== undefined) {
-            this.context.rax = memo[this.key];
-            this.context.rip = retAddr;
-        }
-    },
-    onLeave: function(retval) {
-        memo[this.key] = retval.toInt32();
-    }
-});
-```
-
-**Key insight:** Frida's `Interceptor` can both read and modify register state, allowing you to skip function execution entirely by setting `rax` (return value) and `rip` (to the `ret` instruction). This works on any recursive function where the same arguments produce the same result. Exponential-time recursive computations (Fibonacci, Ackermann, tree traversals) become linear with memoization.
-
-**References:** hxp CTF 2017
-
----
+移动端加密、网络、数据库与 ClassLoader 的选点见[专项配方](../apk-reverse/references/frida-cookbook.md)。
 
 ## angr (Symbolic Execution)
 

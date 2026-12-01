@@ -343,7 +343,7 @@ idapro_rename(batch={"func": [{"addr": "函数地址", "name": "有意义的名�
 **上游入口**: `skills/SKILL.md`（总控）、`routing.md`
 **上游备选**: `radare2/`（如果不想开 IDA，可以先 r2 快速侦察）
 **下游出口**:
-- 需 Frida 动态验证 → `reverse-engineering/tools-dynamic.md`
+- 需 Frida 动态验证 → `ops/frida-runtime.md`
 - 需符号执行/angr → `reverse-engineering/tools-dynamic.md`
 - 需通用逆向方法论 → `reverse-engineering/SKILL.md`
 

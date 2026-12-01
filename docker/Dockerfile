@@ -43,7 +43,6 @@ RUN apt-get update \
         gobuster \
         ffuf \
     && rm -rf /var/lib/apt/lists/* \
-    && pipx install frida-tools==14.10.4 \
     && pipx ensurepath
 
 # Non-root analyst user; cases live under /home/analyst/work

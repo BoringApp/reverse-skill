@@ -1,6 +1,10 @@
 # Android 高级逆向参考
 
-> 覆盖 Native SO 分析、Frida 高级用法、SSL Pinning 绕过、Root 检测对抗、加固脱壳、Flutter/React Native 逆向。
+Frida 动态验证通过[独立 Luma MCP](../../ops/frida-runtime.md)执行；具体 API 与探针模板从连接的服务查询。
+
+> 覆盖 Native SO 分析、网络与环境检测、加固识别、Flutter/React Native 分析。
+
+Java 重载、构造函数、ClassLoader、native 地址、内存取样和数据关联的方法见[专项配方](frida-cookbook.md)。**这些方法需要按目标实现，不能视为 Luma 已内置的专项脚本。**
 
 ---
 
@@ -71,121 +75,10 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 
 ---
 
-## Frida 高级用法
-
-### Hook Native 函数
-
-```javascript
-// Hook libc 函数
-Interceptor.attach(Module.findExportByName("libc.so", "open"), {
-    onEnter: function(args) {
-        this.path = args[0].readUtf8String();
-        console.log("[open] " + this.path);
-    },
-    onLeave: function(retval) {
-        if (this.path.includes("su") || this.path.includes("magisk")) {
-            console.log("[open] Blocked root check: " + this.path);
-            retval.replace(-1);  // 返回失败
-        }
-    }
-});
-
-// Hook 自定义 SO 中的函数
-var base = Module.findBaseAddress("libsecurity.so");
-var targetFunc = base.add(0x1234);  // 偏移地址
-Interceptor.attach(targetFunc, {
-    onEnter: function(args) {
-        console.log("arg0: " + args[0].readUtf8String());
-    },
-    onLeave: function(retval) {
-        console.log("return: " + retval.readUtf8String());
-    }
-});
-```
-
-### Hook Java 方法
-
-```javascript
-Java.perform(function() {
-    // Hook 实例方法
-    var Security = Java.use("com.example.app.Security");
-    Security.getSign.implementation = function(input) {
-        console.log("[getSign] input: " + input);
-        var result = this.getSign(input);  // 调用原方法
-        console.log("[getSign] output: " + result);
-        return result;
-    };
-
-    // Hook 构造函数
-    Security.$init.overload('java.lang.String').implementation = function(key) {
-        console.log("[Security.<init>] key: " + key);
-        this.$init(key);
-    };
-
-    // Hook 重载方法
-    Security.encrypt.overload('java.lang.String', 'int').implementation = function(data, mode) {
-        console.log("[encrypt] data=" + data + " mode=" + mode);
-        return this.encrypt(data, mode);
-    };
-});
-```
-
-### 内存搜索与修改
-
-```javascript
-// 搜索内存中的字符串
-Process.enumerateModules().forEach(function(module) {
-    if (module.name === "libtarget.so") {
-        Memory.scan(module.base, module.size, "48 65 6C 6C 6F", {  // "Hello"
-            onMatch: function(address, size) {
-                console.log("Found at: " + address);
-            }
-        });
-    }
-});
-
-// 修改内存（patch 指令）
-var addr = Module.findBaseAddress("libsecurity.so").add(0x5678);
-Memory.patchCode(addr, 4, function(code) {
-    var writer = new Arm64Writer(code, {pc: addr});
-    writer.putNop();  // 替换为 NOP
-    writer.flush();
-});
-```
-
----
-
 ## SSL Pinning 绕过
 
-### 通用方案（推荐）
+先区分系统信任、主机名校验、应用证书固定与服务端错误，见[检测分层](../../mobile-reverse/references/anti-detection-bypass.md)。下表是候选定位点，不是通用已验证配方；Flutter/native 的位置需从目标版本解析，不能沿用固定字节特征。
 
-```javascript
-// Frida 通用 SSL Pinning 绕过
-// 来源: https://github.com/0xCD4/SSL-bypass
-Java.perform(function() {
-    // 1. TrustManager 绕过
-    var TrustManager = Java.registerClass({
-        name: 'com.custom.TrustManager',
-        implements: [Java.use('javax.net.ssl.X509TrustManager')],
-        methods: {
-            checkClientTrusted: function(chain, authType) {},
-            checkServerTrusted: function(chain, authType) {},
-            getAcceptedIssuers: function() { return []; }
-        }
-    });
-
-    // 2. SSLContext 替换
-    var SSLContext = Java.use('javax.net.ssl.SSLContext');
-    var sslContext = SSLContext.getInstance("TLS");
-    sslContext.init(null, [TrustManager.$new()], null);
-
-    // 3. OkHttp CertificatePinner 绕过
-    try {
-        var CertificatePinner = Java.use('okhttp3.CertificatePinner');
-        CertificatePinner.check.overload('java.lang.String', 'java.util.List').implementation = function() {};
-    } catch(e) {}
-});
-```
 
 ### 各框架绕过
 
@@ -198,21 +91,6 @@ Java.perform(function() {
 | React Native | Hook `OkHttpClientProvider` |
 | WebView | Hook `WebViewClient.onReceivedSslError` |
 
-### Flutter 专项
-
-```javascript
-// Flutter SSL Pinning 绕过（需要找到 ssl_verify_peer_cert 函数）
-var flutter_lib = Module.findBaseAddress("libflutter.so");
-// 搜索 ssl_verify_peer_cert 的特征码
-var pattern = "FF 03 05 D1 FD 7B 0F A9";  // ARM64 特征
-Memory.scan(flutter_lib, Module.findModuleByName("libflutter.so").size, pattern, {
-    onMatch: function(address) {
-        Interceptor.replace(address, new NativeCallback(function() {
-            return 0;  // 返回成功
-        }, 'int', []));
-    }
-});
-```
 
 ---
 
@@ -229,37 +107,12 @@ Memory.scan(flutter_lib, Module.findModuleByName("libflutter.so").size, pattern,
 | 检查 Magisk 包名 | 随机化 Magisk 包名 |
 | 检查 `/data/adb/` | Hook `opendir`/`access` |
 
-### Frida 通用 Root 绕过
-
-```javascript
-Java.perform(function() {
-    // Hook File.exists
-    var File = Java.use("java.io.File");
-    File.exists.implementation = function() {
-        var path = this.getAbsolutePath();
-        var blacklist = ["su", "Superuser", "magisk", "busybox", "xposed"];
-        for (var i = 0; i < blacklist.length; i++) {
-            if (path.toLowerCase().includes(blacklist[i])) {
-                return false;
-            }
-        }
-        return this.exists();
-    };
-
-    // Hook System.getProperty
-    var System = Java.use("java.lang.System");
-    System.getProperty.overload('java.lang.String').implementation = function(key) {
-        if (key === "ro.debuggable" || key === "ro.secure") {
-            return "1";
-        }
-        return this.getProperty(key);
-    };
-});
-```
 
 ---
 
 ## 加固/壳识别与脱壳
+
+先区分壳入口、真正业务 DEX、动态加载模块和 native 代码；记录加载器、解密/加载时点及同一次构建的产物。FART、BlackDex、内存定向取样是不同路线，应分别核对系统版本和权限。**本次未确认 Luma 有完整 DEX 提取器**，下表保留识别线索，不表示所列路线已适配或一定成功；提取后还须校验头部、长度、代码完整性与去重，见[动态加载配方](frida-cookbook.md#dex-与动态加载)。
 
 ### 常见加固厂商
 
@@ -272,43 +125,6 @@ Java.perform(function() {
 | 网易易盾 | `libnesec.so` | Frida dump |
 | 娜迦 | `libnaga.so` | Frida dump |
 
-### 通用脱壳方法
-
-```text
-方法 1: FART（ART 环境脱壳）
-- 刷入 FART ROM 或使用 Frida 版 FART
-- 自动 dump 所有 ClassLoader 加载的 dex
-
-方法 2: Frida DEX Dump
-- frida -U -f com.target.app -l dex_dump.js
-- 在 DexFile::OpenMemory 处 hook，dump 内存中的 dex
-
-方法 3: BlackDex
-- 免 root 脱壳工具
-- 直接安装 BlackDex APK，选择目标应用脱壳
-
-方法 4: 手动 dump
-- 用 Frida 枚举所有 ClassLoader
-- 找到应用的 ClassLoader → 获取 DexFile 对象
-- 读取 dex 内存区域并保存
-```
-
-### Frida DEX Dump 脚本
-
-```javascript
-Java.perform(function() {
-    Java.enumerateClassLoaders({
-        onMatch: function(loader) {
-            try {
-                var dexFiles = loader.getDexFileList();
-                console.log("ClassLoader: " + loader);
-                console.log("  DEX files: " + dexFiles);
-            } catch(e) {}
-        },
-        onComplete: function() {}
-    });
-});
-```
 
 ---
 
@@ -343,8 +159,7 @@ Java.perform(function() {
 |------|------|------|
 | jadx | Java 反编译 | 已在 bootstrap 中 |
 | apktool | 解包/重打包 | 已在 bootstrap 中 |
-| Frida | 动态 Hook | `pip install frida-tools` |
-| Objection | Frida 封装（更易用） | `pip install objection` |
+| Luma MCP | 动态验证 | [接入约定](../../ops/frida-runtime.md) |
 | MobSF | 自动化移动安全分析 | Docker 部署 |
 | BlackDex | 免 root 脱壳 | APK 安装 |
 | FART | ART 脱壳 | 刷入 ROM 或 Frida 版 |
@@ -359,7 +174,4 @@ Java.perform(function() {
 | 资源 | 说明 | 链接 |
 |------|------|------|
 | OWASP MASTG | 移动安全测试指南 | https://mas.owasp.org/ |
-| FridaBypassKit | 通用绕过框架 | https://github.com/okankurtuluss/FridaBypassKit |
-| SSL-bypass | 通用 SSL Pinning 绕过 | https://github.com/0xCD4/SSL-bypass |
-| awesome-frida | Frida 资源合集 | https://github.com/dweinstein/awesome-frida |
 | Android Security Awesome | Android 安全资源 | https://github.com/ashishb/android-security-awesome |

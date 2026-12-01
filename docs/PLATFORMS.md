@@ -43,7 +43,7 @@ The following must be adapted per OS:
 
 ## Tool coverage by platform
 
-> **Capability-name honesty:** `skills/scripts/bootstrap-manifest.json` is the generic (non-Kali) source of truth (26 capabilities). Names such as `sqlmap`, `nuclei`, `ffuf`, `hashcat`, `msfconsole`, and `gobuster` exist only in `kali/scripts/bootstrap-manifest.json` — do not expect `skills/scripts/bootstrap-reverse.sh --list` to offer them on Ubuntu/macOS.
+> **Capability-name honesty:** `skills/scripts/bootstrap-manifest.json` is the generic (non-Kali) source of truth. Names such as `sqlmap`, `nuclei`, `ffuf`, `hashcat`, `msfconsole`, and `gobuster` exist only in `kali/scripts/bootstrap-manifest.json` — do not expect `skills/scripts/bootstrap-reverse.sh --list` to offer them on Ubuntu/macOS.
 
 | Capability | Windows | Kali Linux | Ubuntu / Debian | macOS | Notes |
 |---|---|---|---|---|---|
@@ -53,7 +53,7 @@ The following must be adapted per OS:
 | jadx | GitHub release | `apt` or GitHub release | GitHub release preferred | `brew install jadx` | Ubuntu apt may not provide it. |
 | apktool | release package | `apt` | `apt` or release jar | `brew install apktool` | Version can be old in apt. |
 | adb | Android SDK | `apt` / platform-tools | `apt install adb` or platform-tools | `brew install android-platform-tools` | Use official platform-tools if distro package is old. |
-| Frida | `pipx` / venv | `pipx` / venv | `pipx` / venv | `pipx` / venv | Package is usually `frida-tools`. |
+| Frida runtime | Luma MCP | Luma MCP | Luma MCP | Luma MCP | [Independent runtime integration](../skills/ops/frida-runtime.md). |
 | radare2 | release / installer | `apt` / GitHub release | GitHub release preferred | `brew install radare2` | Ubuntu 22.04 apt may not have a candidate. |
 | Ghidra | manual / release | `apt` or release | GitHub release / Flatpak | `brew install --cask ghidra` or formula | Java required. |
 | IDA Pro | manual app | manual Linux app | manual Linux app | manual app bundle | Commercial tool; scripts only wrap local installs. |
@@ -87,7 +87,7 @@ bash skills/scripts/bootstrap-reverse.sh --list
 Install or configure capabilities with the same capability names as the Windows PowerShell version:
 
 ```bash
-bash skills/scripts/bootstrap-reverse.sh jadx apktool frida
+bash skills/scripts/bootstrap-reverse.sh jadx apktool
 bash skills/scripts/bootstrap-reverse.sh jshookmcp anything-analyzer
 bash skills/scripts/bootstrap-reverse.sh idapro --start-services
 ```

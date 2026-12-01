@@ -2,13 +2,14 @@
 
 > Z3r0 默认镜像工具很全；reverse-skill **不捆绑镜像**，用本表做「覆盖率对照」与可选 Docker 建议。
 
-## reverse-skill 可自动 bootstrap 的能力
+## reverse-skill 能力与接入方式
 
 来源：`skills/scripts/bootstrap-manifest.json`（以文件为准）：
 
 | 能力 | 典型场景 |
 |------|----------|
-| jadx / apktool / adb / frida / frida-ps | Android |
+| jadx / apktool / adb | Android 静态分析与设备工具 |
+| frida-luma | 独立 MCP，手动注册；动态能力由服务提供 |
 | r2 / rabin2 | 二进制 CLI |
 | idalib-mcp / idapro | IDA MCP |
 | jeb-pro | 商业 Android / ARM 反编译器（手动许可安装） |

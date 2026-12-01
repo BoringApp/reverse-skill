@@ -33,7 +33,6 @@
 | 项 | 修复 |
 |----|------|
 | Kali quick setup | 使用 `getent` 解析 sudo 用户 home，移除 `eval` |
-| Frida process listing | 使用 `frida-ps` 参数数组，移除内联 Python 代码拼接 |
 | Burp MCP token | 使用受限临时文件原子替换，POSIX 文件权限固定为 `0600` |
 | Burp MCP bridge | 按 MCP 换行消息解析，并在 Burp 启动后按需重连 |
 | Anything Analyzer MCP | bootstrap 默认启用 bearer auth，并通过可选宿主适配器注册凭据 |

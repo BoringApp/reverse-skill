@@ -1,472 +1,53 @@
-# Frida 实战脚本速查
+# Frida 专项分析配方
 
-> 精选自 [awesome-frida](https://github.com/dweinstein/awesome-frida)、[Frida-Mobile-Scripts](https://github.com/m0bilesecurity/Frida-Mobile-Scripts)、[frida-codeshare-scripts](https://github.com/zengfr/frida-codeshare-scripts) 等开源项目。
-> 按场景分类，直接复制使用。
+执行入口见[独立 Luma MCP](../../ops/frida-runtime.md)。本页保留选点方法、数据关联与排障经验；具体代码从服务的当前 API、handler/instrument 模板编写，不复制旧 CLI 或旧 API。
 
----
+**替代状态：以下专项配方均需按目标编写与验证。** Luma 的基础 Hook、事件和自定义 instrument 能承载它们，但不等于已内置 AES、OkHttp、数据库或 DEX 提取器。基础模板不包含业务解码与结果判断。
 
-## 通用 Hook 模板
+## 方法、构造函数与 ClassLoader
 
-### Hook 任意 Java 方法
+- 先核对类名、ClassLoader、完整签名、静态/实例方法与重载；同名类可能来自不同加载器。
+- 构造函数用于确认对象初始化和配置来源；方法入口/出口用于关联输入输出。记录对象身份、线程与一次业务操作，避免把不同对象的事件拼在一起。
+- 延迟加载、动态 DEX 与 JNI 注册可能改变可解析目标。先从静态引用收窄类，再观察加载时点，不默认枚举所有类和方法。
+- 自定义 handler 应保留原方法的返回、异常和调用次数。递归调用、自调用与重复安装都可能改变行为；探针安装成功不代表命中了正确重载。
+- Java 目标在当前 Luma 工具声明中需要 `frida-java-bridge`；安装、版本及真实目标可用性另行确认。
 
-```javascript
-Java.perform(function() {
-    var TargetClass = Java.use("com.target.ClassName");
-    
-    // Hook 无参方法
-    TargetClass.methodName.implementation = function() {
-        console.log("[*] methodName called");
-        var ret = this.methodName();
-        console.log("[*] return: " + ret);
-        return ret;
-    };
-    
-    // Hook 有参方法
-    TargetClass.methodName.overload('java.lang.String', 'int').implementation = function(str, num) {
-        console.log("[*] methodName(" + str + ", " + num + ")");
-        var ret = this.methodName(str, num);
-        console.log("[*] return: " + ret);
-        return ret;
-    };
-});
-```
+## 加密与签名
 
-### Hook 构造函数
+| 专项 | 候选边界 | 必须关联的信息 | 常见误判 |
+| --- | --- | --- | --- |
+| AES/对称加密 | Cipher 初始化、分块更新、最终输出；native 包装函数 | 算法/模式/填充、方向、IV/nonce、对象、输入输出长度 | 只看最终一块、混淆编码与加密、把不同对象拼成一条链 |
+| MD5/SHA | 摘要对象初始化、update、digest | 每次输入片段的顺序、摘要输出、对象重用 | 一次 update 不等于完整原文；散列不是解密 |
+| HMAC | MAC 初始化、分块输入、最终输出 | 算法、密钥来源或标识、输入序列、输出格式 | 将 HMAC 当作普通哈希，遗漏重置与对象池 |
+| 业务签名 | 参数规范化、序列化、编码、摘要/签名与请求构造 | 字段排序、空值、时间单位、字符集及最终发送字节 | 算法一致但规范化不同；把随机量或时间窗口当算法错误 |
 
-```javascript
-Java.perform(function() {
-    var TargetClass = Java.use("com.target.ClassName");
-    TargetClass.$init.overload('java.lang.String').implementation = function(arg) {
-        console.log("[*] new ClassName(" + arg + ")");
-        this.$init(arg);
-    };
-});
-```
+优先用可控测试向量对照输入输出。密钥句柄可能不可导出；不能将空导出值判为“没有密钥”。只取授权实验必需的数据，记录缺失项，不用猜测填补密钥或算法。
 
-### 枚举所有方法
+## 网络与 WebView
 
-```javascript
-Java.perform(function() {
-    var TargetClass = Java.use("com.target.ClassName");
-    var methods = TargetClass.class.getDeclaredMethods();
-    methods.forEach(function(method) {
-        console.log(method.toString());
-    });
-});
-```
+- **OkHttp**：区分请求构造、拦截器、实际发送、重试、重定向及响应消费；用请求标识关联。同一个请求对象不一定只发送一次。
+- **请求/响应 body**：流可能只能读取一次，额外读取会改变目标。先确认可重复读取条件，限制采样大小；记录压缩、编码与二进制格式。
+- **URL 连接及 native 网络栈**：未观察到 OkHttp 事件不等于没有网络；从静态依赖、错误栈及实际调用者确认网络实现。
+- **WebView**：区分页面 URL、导航、JavaScript bridge 和应用 native 请求。观察 bridge 的方法与参数边界，不能把页面请求归给所有 native 网络逻辑。
+- TLS 分层与代理条件见[网络检查清单](apk-security-checklist.md#网络通信安全)；Luma 不自动提供代理、CA 配置或完整抓包。
 
----
+## 数据存储
 
-## 加密/签名 Hook
+- **SharedPreferences**：关联文件名、key、类型、默认值与读写调用者；区分内存可见和持久化完成。读取到默认值不证明目标 key 存在。
+- **SQLite**：保留 SQL、绑定参数、事务边界与结果行含义；记录数据库路径。语句执行成功不等于事务提交，WAL/并发连接可能影响文件快照。
+- **文件与剪贴板**：明确采样路径、时点和触发动作；进程内事件与设备文件快照是不同证据，按操作时间关联。
 
-### Hook AES 加解密
+## DEX 与动态加载
 
-```javascript
-Java.perform(function() {
-    var Cipher = Java.use("javax.crypto.Cipher");
-    
-    Cipher.doFinal.overload('[B').implementation = function(input) {
-        var mode = this.getOpmode ? this.getOpmode() : "?";
-        console.log("[Cipher.doFinal] mode=" + mode);
-        console.log("  input: " + bytesToHex(input));
-        var result = this.doFinal(input);
-        console.log("  output: " + bytesToHex(result));
-        return result;
-    };
-    
-    // 捕获密钥
-    var SecretKeySpec = Java.use("javax.crypto.spec.SecretKeySpec");
-    SecretKeySpec.$init.overload('[B', 'java.lang.String').implementation = function(key, algo) {
-        console.log("[SecretKeySpec] algo=" + algo + " key=" + bytesToHex(key));
-        this.$init(key, algo);
-    };
-    
-    // 捕获 IV
-    var IvParameterSpec = Java.use("javax.crypto.spec.IvParameterSpec");
-    IvParameterSpec.$init.overload('[B').implementation = function(iv) {
-        console.log("[IvParameterSpec] iv=" + bytesToHex(iv));
-        this.$init(iv);
-    };
-});
+**未被完整替代：Luma 没有在本次核对中确认的通用 DEX dump 工作流。**
 
-function bytesToHex(bytes) {
-    var hex = [];
-    for (var i = 0; i < bytes.length; i++) {
-        hex.push(('0' + (bytes[i] & 0xFF).toString(16)).slice(-2));
-    }
-    return hex.join('');
-}
-```
+先判断 APK 中的 DEX 是完整代码、壳入口还是动态下载模块；记录加载器、加载来源和代码实际出现的时间。若需内存提取，应先验证范围、DEX 头与长度、内容完整性及重复样本，再交给静态工具。内存读取能力不等于能恢复正确、可分析的 DEX。
 
-### Hook MD5/SHA
+FART、BlackDex 等是独立路线，不是 Luma 内置能力；适用系统、权限和具体版本需另行核验。不要将安装某工具或枚举到加载器记为提取成功。
 
-```javascript
-Java.perform(function() {
-    var MessageDigest = Java.use("java.security.MessageDigest");
-    
-    MessageDigest.digest.overload('[B').implementation = function(input) {
-        console.log("[MessageDigest.digest] algo=" + this.getAlgorithm());
-        console.log("  input: " + bytesToHex(input));
-        var result = this.digest(input);
-        console.log("  hash: " + bytesToHex(result));
-        return result;
-    };
-    
-    MessageDigest.digest.overload().implementation = function() {
-        console.log("[MessageDigest.digest] algo=" + this.getAlgorithm());
-        var result = this.digest();
-        console.log("  hash: " + bytesToHex(result));
-        return result;
-    };
-});
-```
+## 二进制取样与验收
 
-### Hook HMAC
-
-```javascript
-Java.perform(function() {
-    var Mac = Java.use("javax.crypto.Mac");
-    
-    Mac.doFinal.overload('[B').implementation = function(input) {
-        console.log("[Mac.doFinal] algo=" + this.getAlgorithm());
-        console.log("  input: " + bytesToHex(input));
-        var result = this.doFinal(input);
-        console.log("  mac: " + bytesToHex(result));
-        return result;
-    };
-    
-    Mac.init.overload('java.security.Key').implementation = function(key) {
-        var keyBytes = key.getEncoded();
-        console.log("[Mac.init] key=" + bytesToHex(keyBytes));
-        this.init(key);
-    };
-});
-```
-
----
-
-## 网络请求 Hook
-
-### Hook OkHttp3 请求/响应
-
-```javascript
-Java.perform(function() {
-    var OkHttpClient = Java.use("okhttp3.OkHttpClient");
-    var Interceptor = Java.use("okhttp3.Interceptor");
-    
-    // Hook newCall 获取请求 URL
-    var RealCall = Java.use("okhttp3.RealCall");
-    RealCall.execute.implementation = function() {
-        var request = this.request();
-        console.log("[OkHttp] " + request.method() + " " + request.url().toString());
-        var headers = request.headers();
-        for (var i = 0; i < headers.size(); i++) {
-            console.log("  " + headers.name(i) + ": " + headers.value(i));
-        }
-        var response = this.execute();
-        console.log("[OkHttp] Response: " + response.code());
-        return response;
-    };
-});
-```
-
-### Hook URL 连接
-
-```javascript
-Java.perform(function() {
-    var URL = Java.use("java.net.URL");
-    URL.openConnection.overload().implementation = function() {
-        console.log("[URL] " + this.toString());
-        return this.openConnection();
-    };
-});
-```
-
-### Hook WebView
-
-```javascript
-Java.perform(function() {
-    var WebView = Java.use("android.webkit.WebView");
-    WebView.loadUrl.overload('java.lang.String').implementation = function(url) {
-        console.log("[WebView.loadUrl] " + url);
-        this.loadUrl(url);
-    };
-    
-    WebView.evaluateJavascript.implementation = function(script, callback) {
-        console.log("[WebView.evaluateJavascript] " + script.substring(0, 200));
-        this.evaluateJavascript(script, callback);
-    };
-});
-```
-
----
-
-## 绕过类 Hook
-
-### 通用 SSL Pinning 绕过
-
-```javascript
-Java.perform(function() {
-    // OkHttp3 CertificatePinner
-    try {
-        var CertificatePinner = Java.use("okhttp3.CertificatePinner");
-        CertificatePinner.check.overload('java.lang.String', 'java.util.List').implementation = function() {
-            console.log("[*] SSL Pinning bypassed (OkHttp3)");
-        };
-    } catch(e) {}
-    
-    // TrustManagerImpl
-    try {
-        var TrustManagerImpl = Java.use("com.android.org.conscrypt.TrustManagerImpl");
-        TrustManagerImpl.verifyChain.implementation = function(untrustedChain) {
-            console.log("[*] SSL Pinning bypassed (TrustManagerImpl)");
-            return untrustedChain;
-        };
-    } catch(e) {}
-    
-    // X509TrustManager
-    try {
-        var X509TrustManager = Java.use("javax.net.ssl.X509TrustManager");
-        var TrustManager = Java.registerClass({
-            name: "com.bypass.TrustManager",
-            implements: [X509TrustManager],
-            methods: {
-                checkClientTrusted: function() {},
-                checkServerTrusted: function() {},
-                getAcceptedIssuers: function() { return []; }
-            }
-        });
-    } catch(e) {}
-    
-    // Network Security Config (Android 7+)
-    try {
-        var NetworkSecurityConfig = Java.use("android.security.net.config.NetworkSecurityConfig");
-        NetworkSecurityConfig.isCleartextTrafficPermitted.implementation = function() { return true; };
-    } catch(e) {}
-});
-```
-
-### 通用 Root 检测绕过
-
-```javascript
-Java.perform(function() {
-    // File.exists 绕过
-    var File = Java.use("java.io.File");
-    var rootPaths = ["su", "Superuser", "magisk", "busybox", "xposed", 
-                     "/system/xbin/su", "/system/bin/su", "/sbin/su",
-                     "/data/local/xbin/su", "/data/local/bin/su"];
-    
-    File.exists.implementation = function() {
-        var path = this.getAbsolutePath();
-        for (var i = 0; i < rootPaths.length; i++) {
-            if (path.toLowerCase().indexOf(rootPaths[i].toLowerCase()) !== -1) {
-                console.log("[Root] Blocked: " + path);
-                return false;
-            }
-        }
-        return this.exists();
-    };
-    
-    // Runtime.exec 绕过
-    var Runtime = Java.use("java.lang.Runtime");
-    Runtime.exec.overload('java.lang.String').implementation = function(cmd) {
-        if (cmd.indexOf("su") !== -1 || cmd.indexOf("which") !== -1) {
-            console.log("[Root] Blocked exec: " + cmd);
-            throw Java.use("java.io.IOException").$new("Permission denied");
-        }
-        return this.exec(cmd);
-    };
-    
-    // Build.TAGS 绕过
-    var Build = Java.use("android.os.Build");
-    Build.TAGS.value = "release-keys";
-});
-```
-
-### 反调试绕过
-
-```javascript
-Java.perform(function() {
-    // Debug.isDebuggerConnected
-    var Debug = Java.use("android.os.Debug");
-    Debug.isDebuggerConnected.implementation = function() {
-        console.log("[AntiDebug] isDebuggerConnected → false");
-        return false;
-    };
-    
-    // TracerPid 检测绕过（native 层）
-    var fopen = Module.findExportByName("libc.so", "fopen");
-    Interceptor.attach(fopen, {
-        onEnter: function(args) {
-            this.path = args[0].readUtf8String();
-        },
-        onLeave: function(retval) {
-            if (this.path && this.path.indexOf("/proc/") !== -1 && this.path.indexOf("/status") !== -1) {
-                // 可以进一步 hook fgets 修改 TracerPid
-            }
-        }
-    });
-});
-```
-
-### 模拟器检测绕过
-
-```javascript
-Java.perform(function() {
-    var Build = Java.use("android.os.Build");
-    Build.FINGERPRINT.value = "google/walleye/walleye:8.1.0/OPM1.171019.011/4448085:user/release-keys";
-    Build.MODEL.value = "Pixel 2";
-    Build.MANUFACTURER.value = "Google";
-    Build.BRAND.value = "google";
-    Build.DEVICE.value = "walleye";
-    Build.PRODUCT.value = "walleye";
-    Build.HARDWARE.value = "walleye";
-    
-    // TelephonyManager
-    var TelephonyManager = Java.use("android.telephony.TelephonyManager");
-    TelephonyManager.getDeviceId.implementation = function() { return "352099001761481"; };
-    TelephonyManager.getSubscriberId.implementation = function() { return "310260000000000"; };
-    TelephonyManager.getSimSerialNumber.implementation = function() { return "89014103211118510720"; };
-});
-```
-
----
-
-## 数据存储 Hook
-
-### Hook SharedPreferences
-
-```javascript
-Java.perform(function() {
-    var SharedPreferencesImpl = Java.use("android.app.SharedPreferencesImpl");
-    
-    SharedPreferencesImpl.getString.implementation = function(key, defValue) {
-        var value = this.getString(key, defValue);
-        console.log("[SP.get] " + key + " = " + value);
-        return value;
-    };
-    
-    var Editor = Java.use("android.app.SharedPreferencesImpl$EditorImpl");
-    Editor.putString.implementation = function(key, value) {
-        console.log("[SP.put] " + key + " = " + value);
-        return this.putString(key, value);
-    };
-});
-```
-
-### Hook SQLite
-
-```javascript
-Java.perform(function() {
-    var SQLiteDatabase = Java.use("android.database.sqlite.SQLiteDatabase");
-    
-    SQLiteDatabase.rawQuery.implementation = function(sql, args) {
-        console.log("[SQL] " + sql);
-        if (args) console.log("  args: " + JSON.stringify(args));
-        return this.rawQuery(sql, args);
-    };
-    
-    SQLiteDatabase.execSQL.overload('java.lang.String').implementation = function(sql) {
-        console.log("[SQL.exec] " + sql);
-        this.execSQL(sql);
-    };
-});
-```
-
----
-
-## 脱壳 Hook
-
-### 通用 DEX Dump
-
-```javascript
-Java.perform(function() {
-    Java.enumerateClassLoaders({
-        onMatch: function(loader) {
-            try {
-                var pathList = Java.cast(loader, Java.use("dalvik.system.BaseDexClassLoader")).pathList.value;
-                var dexElements = pathList.dexElements.value;
-                for (var i = 0; i < dexElements.length; i++) {
-                    var dexFile = dexElements[i].dexFile.value;
-                    if (dexFile) {
-                        console.log("[DEX] " + dexFile.getName());
-                        // 可以进一步 dump dex 内容
-                    }
-                }
-            } catch(e) {}
-        },
-        onComplete: function() {}
-    });
-});
-```
-
-### Hook ClassLoader.loadClass
-
-```javascript
-Java.perform(function() {
-    var ClassLoader = Java.use("java.lang.ClassLoader");
-    ClassLoader.loadClass.overload('java.lang.String').implementation = function(name) {
-        if (name.indexOf("com.target") !== -1) {
-            console.log("[ClassLoader] " + name);
-        }
-        return this.loadClass(name);
-    };
-});
-```
-
----
-
-## 实用工具函数
-
-```javascript
-// 字节数组转十六进制
-function bytesToHex(bytes) {
-    if (!bytes) return "null";
-    var hex = [];
-    for (var i = 0; i < bytes.length; i++) {
-        hex.push(('0' + (bytes[i] & 0xFF).toString(16)).slice(-2));
-    }
-    return hex.join('');
-}
-
-// 打印调用栈
-function printStack() {
-    console.log(Java.use("android.util.Log").getStackTraceString(
-        Java.use("java.lang.Throwable").$new()));
-}
-
-// 打印对象所有字段
-function printFields(obj) {
-    var fields = obj.class.getDeclaredFields();
-    fields.forEach(function(field) {
-        field.setAccessible(true);
-        try {
-            console.log("  " + field.getName() + " = " + field.get(obj));
-        } catch(e) {}
-    });
-}
-
-// 搜索内存中的类实例
-function findInstances(className) {
-    Java.choose(className, {
-        onMatch: function(instance) {
-            console.log("[Instance] " + instance);
-            printFields(instance);
-        },
-        onComplete: function() {}
-    });
-}
-```
-
----
-
-## 参考资源
-
-| 资源 | 说明 | 链接 |
-|------|------|------|
-| Frida 官方文档 | API 参考 | https://frida.re/docs/ |
-| Frida CodeShare | 社区脚本分享 | https://codeshare.frida.re/ |
-| awesome-frida | 资源大全 | https://github.com/dweinstein/awesome-frida |
-| frida-codeshare-scripts | 全网最全脚本收集 | https://github.com/zengfr/frida-codeshare-scripts |
-| Objection | Frida 封装工具 | https://github.com/sensepost/objection |
-| r2frida | radare2 + Frida 集成 | https://github.com/nowsecure/r2frida |
+- 明确指针宽度、端序、符号位、结构布局、字符串编码及缓冲区生命周期；保存字节长度，避免只保留截断的文本预览。
+- 限定模块/地址范围和采集次数，避免启动阶段全内存扫描；卸载模块或异步返回后重新确认地址有效性。
+- 先验证单个已知调用，再扩大范围；成功标准包含业务触发、完整事件、可复核输入输出和资源清理。
+- 配方状态应记录为“待编写 / 已编译 / 已在指定目标验证”；不得把模板可读取或编译成功写成专项验证通过。

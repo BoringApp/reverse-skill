@@ -35,6 +35,19 @@
   },
   "capabilities": [
     {
+      "name": "frida-luma",
+      "docsUrl": "skills/ops/frida-runtime.md",
+      "bootstrapKind": "manual",
+      "canAutoInstall": false,
+      "mcpNames": [
+        "frida-luma",
+        "frida-luma-mcp"
+      ],
+      "verificationMode": "registration-only",
+      "manualInstallHint": "Register the independent frida-luma-mcp using its README in the explicitly selected client. Configure LUMA_FRIDA_REMOTE and a project data volume.",
+      "note": "Registration is configuration only; verify live tools and target connectivity separately."
+    },
+    {
       "name": "jadx",
       "bootstrapKind": "github-release-tar",
       "repo": "skylot/jadx",
@@ -61,25 +74,6 @@
       "kaliNote": "apt install apktool 即可，版本较旧时可从 GitHub 下载最新",
       "releaseTag": "v3.0.2",
       "assetSha256": "eee4669a704a14e0623407e6701b0b91887e61e1e4049cb7a82833e14ae8b5fd"
-    },
-    {
-      "name": "frida",
-      "bootstrapKind": "pip-package",
-      "pipPackage": "frida-tools==14.10.4",
-      "pinnedVersion": "14.10.4",
-      "docsUrl": "https://frida.re/",
-      "canAutoInstall": true,
-      "verifyCommand": "frida",
-      "kaliNote": "pip3 install frida-tools 或 apt install python3-frida-tools"
-    },
-    {
-      "name": "frida-ps",
-      "bootstrapKind": "pip-package",
-      "pipPackage": "frida-tools==14.10.4",
-      "pinnedVersion": "14.10.4",
-      "docsUrl": "https://frida.re/",
-      "canAutoInstall": true,
-      "verifyCommand": "frida-ps"
     },
     {
       "name": "idalib-mcp",

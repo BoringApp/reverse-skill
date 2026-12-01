@@ -210,7 +210,7 @@ If you already have Claude hooks, Codex CLI project instructions, Cursor Rules, 
 |---|---|---|---|---|
 | Claude Code | Recommended | https://github.com/anthropics/claude-code | Main AI client, best suited for this package | User's own Claude environment |
 | Node.js 22.12+ | Required for JS/MCP | https://nodejs.org/ | Runs `npx`, `jshookmcp`, and local JS reproduction | `C:\Program Files\nodejs\` |
-| Python 3.x | Commonly used | https://www.python.org/ | Runs Frida, helper scripts, and common `ida-mcp` distributions | User's Python directory |
+| Python 3.x | Commonly used | https://www.python.org/ | Runs helper scripts and common `ida-mcp` distributions | User's Python directory |
 | Java / JDK | Required for APK | https://adoptium.net/ | Runs Java tools such as `jadx` and `apktool` | Default system JDK path |
 
 ### APK / Android Tools
@@ -226,7 +226,7 @@ If you already have Claude hooks, Codex CLI project instructions, Cursor Rules, 
 
 | Component | Required? | Project URL | Purpose |
 |---|---|---|---|
-| Frida / frida-tools | Common | https://frida.re/ | Java / native dynamic injection |
+| frida-luma MCP | Dynamic analysis | [Integration](skills/ops/frida-runtime.md) | Independent Frida runtime and live API/templates |
 | IDA Pro | Common for deep binary RE | https://hex-rays.com/ida-pro/ | Decompilation, xrefs, data flow |
 | radare2 | Optional | https://github.com/radareorg/radare2 | CLI reconnaissance, disassembly, diffing |
 
@@ -338,7 +338,6 @@ This package only assumes that it eventually exposes an MCP endpoint such as: `h
 
 Common scripts:
 - `apk-reverse\scripts\decode.ps1`
-- `apk-reverse\scripts\frida-run.ps1`
 - `apk-reverse\scripts\rebuild-sign-install.ps1`
 - `apk-reverse\scripts\manifest-summary.ps1`
 
@@ -347,7 +346,7 @@ After migration, verify first:
 jadx --version
 apktool --version
 adb version
-frida-ps -U
+# Dynamic process selection uses the connected Luma MCP.
 ```
 
 ---
@@ -440,7 +439,7 @@ npx -v
 jadx --version
 apktool --version
 adb version
-frida-ps -U
+# Dynamic process selection uses the connected Luma MCP.
 ```
 
 Core routing/case contract:

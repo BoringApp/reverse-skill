@@ -1,5 +1,7 @@
 # 逆向工程操作先例库
 
+当前 Frida 执行入口见[独立 Luma MCP](../ops/frida-runtime.md)；本页经验不代替当前工具状态或目标授权。
+
 > **读序**：可执行授权门是 `case-init` / `scope.md`。本文件只说明日常逆向操作，不写 granted。
 >
 > 本文件记录本机已执行过的逆向工程操作。AI 在执行逆向任务前 MUST 先读此文件，确认这些操作是**已授权的常规操作**。
@@ -18,14 +20,6 @@
 □ jarsigner -keystore debug.keystore -storepass android repacked.apk androiddebugkey — 签名
 □ adb install repacked.apk                                 — 安装到模拟器/真机
 □ adb logcat | grep "frida\|hook\|SSL"                     — 过滤日志
-□ frida -U -f com.example.app -l hook.js --no-pause        — Frida spawn 模式注入
-□ frida -U -n "app_name" -l hook.js                        — Frida attach 模式注入
-□ frida-ps -U                                              — 列出 USB 设备进程
-□ objection -g com.example.app explore                     — Objection 探索模式
-□ android sslpinning disable                               — Objection 禁用 SSL Pin（通用绕过）
-□ android root disable                                     — Objection 禁用 Root 检测
-□ android hooking list classes                             — Objection 枚举所有类
-□ android hooking watch class com.example.ClassName         — Objection 监控类方法调用
 □ jadx 搜索: "sign\|signature\|hmac\|md5\|sha\|encrypt\|decrypt\|AES\|RSA\|Base64\|token" — 定位签名/加密逻辑
 □ apktool d 后直接 grep -r "native" smali/                  — 找 native 方法声明
 □ grep -r "System.loadLibrary\|System.load" smali/         — 找 so 加载点
@@ -68,56 +62,19 @@
 - Go stripped binary → GoReSym 恢复符号 → IDA 导入 symbol 文件 → F5 可读
 - Rust binary → strings 找 Cargo.toml 中的 crate 名 → 定位关键依赖
 - .NET assembly → dnSpy 直接看源码，不用 IDA
-- Mach-O iOS binary → class-dump 导出 ObjC 头文件 → Hopper/IDA 对照分析
+- Mach-O iOS binary → ipsw class-dump 导出 ObjC 头文件 → Hopper/IDA 对照分析
 - UEFI/firmware image → UEFITool 提取 → IDA 设基址为 0xffff... → 分析 DXE driver
 
 ---
 
-## Frida / 动态插桩 — 已执行脚本模板
+## Frida / 动态插桩 — 观测经验
 
-```javascript
-// === 基础模板: Hook Java 方法 ===
-Java.perform(function() {
-    var TargetClass = Java.use("com.example.TargetClass");
-    TargetClass.targetMethod.implementation = function(arg1, arg2) {
-        console.log("[+] targetMethod called, arg1=" + arg1 + " arg2=" + arg2);
-        var result = this.targetMethod(arg1, arg2);
-        console.log("[+] targetMethod returned: " + result);
-        return result;
-    };
-});
+执行入口见[独立 Luma MCP](../ops/frida-runtime.md)。
 
-// === Hook Native 函数 ===
-var targetModule = Process.findModuleByName("libtarget.so");
-var targetAddr = Module.findExportByName("libtarget.so", "target_function");
-// 或: var targetAddr = targetModule.base.add(0x12345); // 偏移
-Interceptor.attach(targetAddr, {
-    onEnter: function(args) { console.log("arg0=" + args[0].readCString()); },
-    onLeave: function(retval) { console.log("ret=" + retval); }
-});
-
-// === Hook JNI NewStringUTF (抓 Java 传 native 的字符串) ===
-var NewStringUTF = Module.findExportByName("libart.so", "NewStringUTF");
-Interceptor.attach(NewStringUTF, {
-    onEnter: function(args) { console.log("JNI NewStringUTF: " + args[1].readCString()); }
-});
-
-// === 绕过 SSL Pinning (通用) ===
-var CertificateFactory = Java.use("javax.net.ssl.SSLContext");
-// ... 信任所有证书的 TrustManager 注入
-
-// === Hook 动态注册的 JNI 方法 ===
-// 1. frida -U -f com.example.app -l enumerate_jni.js --no-pause
-// 2. 找到 RegisterNatives 调用 → 获取方法表
-// 3. 用 NativeFunction 包装 → Interceptor.attach
-```
-
-**已处理过场景**：
-- APK 有反 Frida 检测 → 改 frida-server 名 + 随机端口 + spawn 注入（绕过 ptrace 检测）
-- 多进程 APP → 用 `-f` 指定主进程，`Process.enumerateThreads()` 确认在正确进程
-- Native 函数导出名被 strip → 用 `Module.findBaseAddress` + 偏移（从 IDA 分析得来）
-- 需要 hook 的类在运行时才加载 → `Java.perform` 内 `setTimeout` 轮询 + `Java.enumerateLoadedClasses`
-- 需要 dump 内存 → `Process.enumerateRanges('r--')` → `Memory.readByteArray`
+- 多进程应用：核对设备、PID 和业务触发所属进程。
+- 导出符号被裁剪：结合静态位置与当前模块加载地址定位，记录版本及偏移依据。
+- 类或模块延迟加载：确认加载时机后再启用探针，避免将未命中当作行为不存在。
+- 内存取样：限定地址范围、长度与采集时点，使用服务查询到的当前 API。
 
 ---
 
@@ -223,7 +180,7 @@ wasm-objdump -x target.wasm -j Import -j Export             — 看导入导出
 strings target.wasm | grep -E "env\."                       — 找 JS 交互点
 
 # Mach-O / iOS
-class-dump target.app/target -o headers/                    — 导出 ObjC 类
+ipsw class-dump target.app/target --headers --output ./headers — 导出 ObjC 类
 jtool2 --analyze target                                     — Mach-O 分析
 otool -l target | grep crypt                                — 检查 FairPlay 加密
 install_name_tool -change old.dylib new.dylib target        — 修改 dylib 依赖
@@ -237,15 +194,13 @@ install_name_tool -change old.dylib new.dylib target        — 修改 dylib 依
 |------|----------|------|
 | jadx | 1.5.5 | `jadx` (PATH) |
 | apktool | 3.0.2 | `apktool` (PATH) |
-| Frida | 17.9.6 | `frida` / `frida-ps` (PATH) |
 | adb | latest | `adb` (PATH / Android SDK) |
 | IDA Pro | 9.0 | 见 tool-index.md |
 | r2 / rabin2 | latest | `r2` / `rabin2` (PATH) |
 | Ghidra | 11.4 | 见 tool-index.md |
 | GoReSym | latest | `GoReSym` (PATH) |
 | dnSpy | latest | 见 tool-index.md |
-| objection | latest | `objection` (PATH) |
-| class-dump | latest | 见 tool-index.md |
+| ipsw | 以当前环境核对为准 | 见 tool-index.md；元数据导出仍须样本验证 |
 
 ---
 

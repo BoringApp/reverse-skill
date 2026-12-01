@@ -1,5 +1,7 @@
 # OLLVM 反混淆 / Obfuscator-LLVM Deobfuscation
 
+Frida 动态验证通过[独立 Luma MCP](../../ops/frida-runtime.md)执行；具体 API 与探针模板从连接的服务查询。
+
 > 面向 APK .so、ELF 二进制和控制流平坦化场景的 OLLVM 脱密工作流。
 > 工具与变种信息基于 2026 年社区活跃项目调研，非训练记忆。
 > 适用：Android NDK 加固、CTF 逆向、加壳 .so 分析、商业混淆器对抗。
@@ -325,20 +327,9 @@ b) fla: d810-ng Unflattener / obpo-plugin / deollvm(ARM64)
 c) sub: d810-ng MBA simplifier
 ```
 
-**Step 4 — Frida 动态验证：**
-```javascript
-// Trace OLLVM 状态变量，辅助 deflat 确定状态变量地址
-const target = Module.findBaseAddress("libnative.so");
-console.log("[+] libnative.so @", target);
+**Step 4 — 动态验证：**
 
-// 在分发器入口下 hook，观察 state 变化序列
-Interceptor.attach(target.add(0x1234), {  // dispatcher offset
-    onEnter(args) {
-        // 读取状态变量（需根据反编译确定寄存器/栈位置）
-        console.log("[state]", this.context.x8);  // 假设 state 在 x8
-    }
-});
-```
+从反编译结果确定分发器与状态变量的位置，通过 Luma MCP 观测实际状态序列并对照恢复的控制流。寄存器、栈位置和偏移必须来自当前样本，不能照用固定值。
 
 ### 4.3 CTF 场景快速脱密
 

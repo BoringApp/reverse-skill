@@ -1,182 +1,59 @@
-# Root / 越狱 / 反调试 / SSL Pinning 绕过
+# 环境检测、反调试与 TLS 校验分析
 
-## 检测层次模型
+**替代状态：分析方法保留；Luma 只提供通用观测和自定义 instrument 能力，未确认内置逐项等价的绕过配方。** 改变返回值与只观察是不同实验，按当前 case 的目标和动作授权执行。
 
-```
-Layer 1: 静态检测（安装时/启动时）
-  ├─ 包管理器检测（Cydia, apt, Magisk）
-  ├─ 文件检测（su, busybox, frida-server）
-  └─ 权限检测（ro.debuggable, ro.secure）
+## 检测层次与触发时间
 
-Layer 2: 运行时检测（持续）
-  ├─ 进程检测（frida-server, magiskd）
-  ├─ 端口检测（27042 frida default）
-  ├─ 内存检测（/proc/self/maps 注入痕迹）
-  └─ 堆栈检测（Frida 调用帧）
+| 层次 | 线索 | 需要保存的证据 |
+| --- | --- | --- |
+| 安装/启动阶段 | 包、文件、权限、初始化函数和类加载 | 首次检查时点、探针实际生效时点与退出分支 |
+| 持续运行阶段 | 模块/内存映射、进程、端口、线程或调用栈 | 周期、调用者、查询结果及结果消费者 |
+| 按业务触发 | 调试状态、系统属性、直接 syscall、远程认证 | 触发动作、调用层次、返回码与服务端响应 |
 
-Layer 3: 环境检测（按需触发）
-  ├─ ptrace 检测（TracerPid）
-  ├─ /proc/self/status 检测
-  ├─ build.prop 检测（test-keys）
-  └─ syscall 直接检测（绕过 libc）
-```
+检测对象的名字或默认端口不是充分证据；以当前部署值和实际查询为准。不要把所有环境信号都归为 Frida 检测。
 
-## Android Root 检测绕过
+## Android
 
-### 常见检测库及绕过
+- RootBeer 类检测可能汇总多个检查结果；沿调用链找到最终决策，并区分文件、包、属性与执行命令的来源。
+- Java 层未命中时检查 JNI/native 路径；直接 syscall 可能不经过 libc 包装函数。
+- `TracerPid`、调试连接状态与时间差检查是不同机制，记录采样时点。插桩开销本身可能影响时间差。
+- 远程完整性认证属于另一层。改变本地返回值不证明设备获得有效认证，也不证明服务端接受请求；没有 Luma 通用替代。
 
-| 检测库 | 检测方法 | 绕过方式 |
-|--------|---------|---------|
-| RootBeer | 8 种检测组合 | Hook 每个检测方法返回 false |
-| SafetyNet | Google Play Services 远程认证 | 使用 Magisk Hide / Shamiko / Play Integrity Fix |
-| Google Play Integrity | 替换 SafetyNet | Trickystore + PIF |
-| 自定义 native 检测 | syscall 读取 /proc/self/status | Hook syscall 或修改 /proc 挂载 |
+## iOS
 
-### Frida 综合绕过
+- 文件/目录检查：定位路径、调用者与结果消费，而不是仅根据文件名判断检测目的。
+- URL scheme、已加载镜像、沙箱行为和调试状态分别分析；某个信号异常不等于全部检查失败。
+- `fork` 等带副作用的调用不要为“确认结果”随意额外执行；优先观察目标已有调用。
+- 检查 `+load`、初始化函数和延迟加载。普通 attach 不能覆盖已经发生的判断，spawn 也需核对实际时序。
+- 对高频系统调用按应用调用者缩小范围；全局修改可能改变框架行为，制造与原问题无关的崩溃。
 
-```javascript
-Java.perform(function() {
-    // RootBeer
-    var RootBeer = Java.use("com.scottyab.rootbeer.RootBeer");
-    var methods = ["isRooted", "isRootedWithBusyBox", "checkSuExists",
-        "detectRootManagementApps", "detectPotentiallyDangerousApps",
-        "detectTestKeys", "checkForDangerousProps", "checkForRWPaths"];
-    methods.forEach(function(m) {
-        RootBeer[m].implementation = function() { return false; };
-    });
+### iOS 候选调用与结果解释
 
-    // 通用 Build.TAGS 检测
-    var Build = Java.use("android.os.Build");
-    var original = Build.TAGS.value;
-    Build.TAGS.value = "release-keys";
+| 线索 | 要追到的具体证据 | 不能直接下的结论 |
+| --- | --- | --- |
+| 文件存在、可写路径、URL scheme 查询 | 查询参数、返回值、调用者与决策分支 | 路径/协议名称出现不等于该查询就是越狱检测 |
+| ptrace / PT_DENY_ATTACH | 请求类型、发生时间及后续错误/退出行为 | 附加失败不一定由这一调用造成 |
+| sysctl / 调试状态 | 查询对象、返回结构的有效长度与字段消费者 | 不应沿用另一系统版本的结构偏移 |
+| 父进程与进程关系 | 启动方式、实际父进程和检查逻辑 | 不能用固定 PID 判断所有启动方式是否正常 |
+| dyld 镜像与注入痕迹 | 被检查的镜像、加载时点、过滤规则 | 镜像数量本身不是充分证据，不能用固定阈值解释所有目标 |
+| 签名/完整性 | 原始与重签名产物差异、entitlement、校验调用与失败日志 | 应用层返回值变化不证明系统已接受无效签名 |
 
-    // PackageManager → 隐藏包名
-    var PackageManager = Java.use("android.content.pm.PackageManager");
-    PackageManager.getPackageInfo.overload('java.lang.String', 'int').implementation = function(pkg, flags) {
-        if (pkg == "de.robv.android.xposed.installer" || 
-            pkg.includes("magisk") || pkg.includes("frida")) {
-            throw Java.use("android.content.pm.PackageManager$NameNotFoundException").$new();
-        }
-        return this.getPackageInfo(pkg, flags);
-    };
-});
-```
+这些定位信息恢复原参考中的分析用途；旧脚本里固定请求号、结构偏移或“统一返回成功”的做法不作为配方恢复。
 
-## iOS 越狱检测绕过
+## TLS 分层
 
-### 多层 Frida Hook
+| 层次 | 候选位置 | 排障重点 |
+| --- | --- | --- |
+| 系统信任 | Android TrustManager/Conscrypt；iOS SecTrust | CA、有效期、链与系统信任设置 |
+| 主机名 | HostnameVerifier 或应用对应检查 | 请求主机、重定向及证书身份 |
+| 应用证书固定 | OkHttp CertificatePinner、自定义校验、TrustKit 等 | 固定值来源、算法、调用者与失败分支 |
+| native/跨平台栈 | Flutter/native TLS、WebView、第三方 SDK | 不假定走 Java 或同一条连接 |
+| 服务端 | 双向 TLS、令牌、业务鉴权 | 客户端局部修改不能替代服务端有效凭据 |
 
-```javascript
-// 1. 文件系统检测
-var NSFileManager = ObjC.classes.NSFileManager;
-var paths = [
-    "/Applications/Cydia.app", "/var/lib/apt", "/bin/bash",
-    "/usr/sbin/sshd", "/etc/apt", "/Library/MobileSubstrate"
-];
-// Hook fileExistsAtPath 返回 NO
+上表是定位候选，不是所有版本都采用这些实现。一次请求还可能跨过多层校验；需要同次请求的关联证据。
 
-// 2. fork 检测（沙箱内禁止）
-var fork_ptr = Module.findExportByName("libSystem.B.dylib", "fork");
-Interceptor.replace(fork_ptr, new NativeCallback(function() {
-    return -1;
-}, 'int', []));
+## 因果验证
 
-// 3. Scheme 检测
-// 通过 MobileSubstrate hook
-var LSApplicationWorkspace = ObjC.classes.LSApplicationWorkspace;
-// Hook defaultWorkspace → canOpenURL → 对 cydia:// 返回 NO
+先保存无探针基线，再做只读观测；需要干预时一次只改变一个已定位条件，比较原返回值、分支和业务结果，最后恢复。保留异常、返回类型与调用次数等语义，不用“全部返回成功”代替分析。
 
-// 4. 签名检测
-var MISValidateSignature = Module.findExportByName(null, "MISValidateSignature");
-Interceptor.attach(MISValidateSignature, {
-    onLeave: function(retval) { retval.replace(0); }
-});
-```
-
-## 反调试绕过
-
-### Android
-
-```javascript
-// 1. ptrace 自身 → 防止附加
-// Native: ptrace(PTRACE_TRACEME, 0, NULL, 0)
-// 绕过: Hook ptrace → 返回 0
-
-// 2. TracerPid 检测
-// /proc/self/status → TracerPid: 0
-var fopen = Module.findExportByName(null, "fopen");
-Interceptor.attach(fopen, {
-    onEnter: function(args) {
-        this.path = Memory.readUtf8String(args[0]);
-    },
-    onLeave: function(retval) {
-        if (this.path && this.path.includes("status")) {
-            // 修改返回的 FILE*，返回伪造内容
-        }
-    }
-});
-
-// 3. isDebuggerConnected (Java)
-var Debug = Java.use("android.os.Debug");
-Debug.isDebuggerConnected.implementation = function() { return false; };
-```
-
-### iOS
-
-```javascript
-// 1. PT_DENY_ATTACH
-// ptrace(PT_DENY_ATTACH, 0, NULL, 0) → 防止调试器附加
-var ptrace = Module.findExportByName(null, "ptrace");
-Interceptor.replace(ptrace, new NativeCallback(function(request, pid, addr, data) {
-    if (request == 31) return 0; // PT_DENY_ATTACH → 忽略
-    return ptrace(request, pid, addr, data);
-}, 'int', ['int', 'int', 'pointer', 'int']));
-
-// 2. sysctl 检测
-var sysctl = Module.findExportByName(null, "sysctl");
-Interceptor.attach(sysctl, {
-    onLeave: function(retval) {
-        // 修改 kinfo_proc 的 p_flag 字段 → 清除 P_TRACED
-    }
-});
-
-// 3. getppid 检测（检查父进程是否为 launchd）
-// 调试时 getppid() != 1
-```
-
-## SSL Pinning 绕过
-
-### Android 五层绕过
-
-```text
-层 1 — TrustManager: 接受所有证书
-层 2 — OkHttp CertificatePinner: Hook 清空 pins 列表
-层 3 — WebView SSL Error Handler: 忽略证书错误
-层 4 — Network Security Config: 修改 xml → 信任用户证书
-层 5 — Native SSL (OpenSSL/BoringSSL): Hook SSL_get_verify_result → X509_V_OK
-```
-
-### iOS 四层绕过
-
-```text
-层 1 — NSURLSession: Hook SecTrustEvaluate → kSecTrustResultProceed
-层 2 — Alamofire: Hook ServerTrustManager
-层 3 — AFNetworking: Hook AFSecurityPolicy
-层 4 — libcurl: LD_PRELOAD 替换 SSL 验证回调
-```
-
-### 通用 Objection 命令
-
-```bash
-# Android
-objection -g "com.app" explore
-android sslpinning disable
-# 等价于: 自动 Hook 上述 5 层
-
-# iOS
-objection -g "com.app" explore
-ios sslpinning disable
-# 等价于: 自动 Hook 上述 4 层
-```
-
-Source: OWASP MSTG, Frida CodeShare, objection wiki
+见[运行时观测](runtime-observations.md)与[第三方配方评估](../../apk-reverse/references/frida-bypass-kit.md)。

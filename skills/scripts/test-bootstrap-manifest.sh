@@ -237,7 +237,6 @@ while IFS='|' read -r capability _field expected; do
   STUB_PIPX_VERSION=1.16.5 run_generic "$capability" --skip-refresh >/dev/null
   expect_line "$expected"
 done <<EOF
-frida|pipPackage|pipx|install|--force|$(json_value frida pipPackage)
 idalib-mcp|pipSource|pipx|install|--force|$(json_value idalib-mcp pipSource)
 agent-browser|npmPackage|npm|install|-g|$(json_value agent-browser npmPackage)
 proxycat|repo|pipx|install|git+$(json_value proxycat repo)@$(json_value proxycat pinnedCommit)
@@ -246,7 +245,7 @@ EOF
 
 # pipx itself is pinned; a failed pinned install has no mutable fallback.
 : > "$CALL_LOG"
-if STUB_FAIL_PIP_INSTALL=1 run_generic frida --skip-refresh >/dev/null 2>&1; then
+if STUB_FAIL_PIP_INSTALL=1 run_generic idalib-mcp --skip-refresh >/dev/null 2>&1; then
   exit 1
 fi
 expect_line "python3|-m|pip|install|--user|--upgrade|$pipx_package"
@@ -308,6 +307,27 @@ if (( BASH_VERSINFO[0] >= 4 )); then
   set -e
   [[ -d "$kali_dir/.git" ]]
   expect_line 'pnpm|install|--frozen-lockfile'
+fi
+
+# Frida is an external MCP: report manual setup without invoking installers.
+check_frida_manual() {
+  local runner="$1" rc
+  : > "$CALL_LOG"
+  set +e
+  "$runner" frida-luma --skip-refresh >"$SCRATCH/frida-manual.log" 2>&1
+  rc=$?
+  set -e
+  [[ $rc -eq 2 ]] || { cat "$SCRATCH/frida-manual.log" >&2; return 1; }
+  grep -Eq 'manual-required|manual install required' "$SCRATCH/frida-manual.log"
+  if grep -Eq '^(pipx|npm|npx|brew|apt-get|sudo|git)\||python3\|-m\|pip' "$CALL_LOG"; then
+    echo 'external Frida MCP invoked an installer' >&2
+    cat "$CALL_LOG" >&2
+    return 1
+  fi
+}
+check_frida_manual run_generic
+if (( BASH_VERSINFO[0] >= 4 )); then
+  check_frida_manual run_kali
 fi
 
 echo 'bootstrap manifest source regression passed'

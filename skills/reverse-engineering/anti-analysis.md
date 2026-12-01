@@ -1,5 +1,7 @@
 # CTF Reverse - Anti-Analysis Techniques & Bypasses
 
+Frida 动态验证通过[独立 Luma MCP](../ops/frida-runtime.md)执行；具体 API 与探针模板从连接的服务查询。
+
 Comprehensive reference for anti-debugging, anti-VM, anti-DBI, and integrity-check techniques encountered in CTF challenges, with practical bypasses.
 
 ## Table of Contents
@@ -442,24 +444,8 @@ while ((entry = readdir(dir))) {
 // Frida creates \\.\pipe\frida-* named pipes
 ```
 
-**Frida bypass of Frida detection:**
-```javascript
-// Hook the detection functions themselves
-Interceptor.attach(Module.findExportByName(null, "strstr"), {
-    onEnter(args) {
-        this.haystack = Memory.readUtf8String(args[0]);
-        this.needle = Memory.readUtf8String(args[1]);
-    },
-    onLeave(retval) {
-        if (this.needle && (this.needle.includes("frida") || this.needle.includes("gadget"))) {
-            retval.replace(ptr(0)); // Not found
-        }
-    }
-});
 
-// Early Frida load (before anti-DBI runs)
-// Use frida-gadget as early-init shared library
-```
+For Frida-related observations above, compare an uninstrumented baseline with a narrow probe and trace the detection result to its consumer. A libc hook may miss direct syscalls; an early check may precede attachment; a broad hook may itself cause a crash. Luma supplies the instrumentation machinery, not a verified universal anti-detection recipe. See [layered analysis](../mobile-reverse/references/anti-detection-bypass.md).
 
 ### Pin/DynamoRIO Detection
 

@@ -1,6 +1,6 @@
 ﻿# reverse-skill 技能导航索引
 
-> 本文件由 `skills/scripts/extract-summaries.ps1` 自动生成，**请勿手改**。
+> 本文件由 `skills/scripts/extract-summaries.py` / `extract-summaries.ps1` 自动生成，**请勿手改**。
 > 修改摘要请编辑对应模块 `SKILL.md` 的 frontmatter `description`，然后重跑脚本。
 
 ## 模块总览
@@ -8,7 +8,7 @@
 | 模块 | 摘要 |
 |------|------|
 | [api-security](api-security/SKILL.md) | Use for authorized security assessment of REST, GraphQL, WebSocket, or SOAP APIs, including discovery, authentication, authorization, rate-limit, and CI/CD t... |
-| [apk-reverse](apk-reverse/SKILL.md) | 在 CLI 环境下做 Android APK 逆向时使用。适用于 APK 解包、Java 反编译、smali 修改、重打包、Frida 动态 Hook，以及按需切换到 so/native 分析。优先使用本机已安装的 jadx、apktool、frida、adb、ida-reverse、radare2。 |
+| [apk-reverse](apk-reverse/SKILL.md) | 分析 Android APK 的 Java、Manifest、smali 与打包结构，按需转入 native 分析。使用 jadx、apktool、adb 等静态和构建工具，通过独立 Luma MCP 进行 Frida 动态验证。 |
 | [attack-chain](attack-chain/SKILL.md) | Use for authorized multi-stage attack-path planning and orchestration when a task spans reconnaissance, initial access, privilege escalation, lateral movemen... |
 | [binary-diff](binary-diff/SKILL.md) | 跨版本符号迁移与二进制差分。当你有旧版本的符号/逆向结果，需要快速迁移到新版本时使用。 |
 | [binary-ninja-reverse](binary-ninja-reverse/SKILL.md) | Use for authorized binary analysis in Binary Ninja, including HLIL/MLIL/LLIL inspection, strings/imports/exports, cross-references, types, patch review, Pyth... |

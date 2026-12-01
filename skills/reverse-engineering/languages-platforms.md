@@ -1,17 +1,17 @@
 # CTF Reverse - Platform & Framework-Specific Techniques
 
 ## Table of Contents
+- [Firebase 客户端与服务端信任边界](#firebase-客户端与服务端信任边界)
+- [Android JNI 数据边界与证书固定](#android-jni-数据边界与证书固定)
 - [Rust serde_json Schema Recovery](#rust-serde_json-schema-recovery)
 - [Android JNI RegisterNatives Obfuscation (HTB WonderSMS)](#android-jni-registernatives-obfuscation-htb-wondersms)
 - [Android DEX Runtime Bytecode Patching via /proc/self/maps (Google CTF 2017)](#android-dex-runtime-bytecode-patching-via-procselfmaps-google-ctf-2017)
 - [Android Native .so Loading Bypass in New Project (Codegate CTF 2018)](#android-native-so-loading-bypass-in-new-project-codegate-ctf-2018)
-- [Frida Firebase Cloud Functions Bypass (BSidesSF 2026)](#frida-firebase-cloud-functions-bypass-bsidessf-2026)
 - [Verilog/Hardware Reverse Engineering (srdnlenCTF 2026)](#veriloghardware-reverse-engineering-srdnlenctf-2026)
 - [Prefix-by-Prefix Hash Reversal (Nullcon 2026)](#prefix-by-prefix-hash-reversal-nullcon-2026)
 - [Ruby/Perl Polyglot Constraint Satisfaction (BearCatCTF 2026)](#rubyperl-polyglot-constraint-satisfaction-bearcatctf-2026)
 - [Electron App + Native Binary Reversing (RootAccess2026)](#electron-app--native-binary-reversing-rootaccess2026)
 - [Node.js npm Package Runtime Introspection (RootAccess2026)](#nodejs-npm-package-runtime-introspection-rootaccess2026)
-- [Frida Android Certificate Pinning Bypass (h1702ctf 2017)](#frida-android-certificate-pinning-bypass-h1702ctf-2017)
 - [Android Anti-Debug: TracerPid, su Binary, System Properties (h1702ctf 2017)](#android-anti-debug-tracerpid-su-binary-system-properties-h1702ctf-2017)
 - [Android Log-Based Key Extraction (HackIT 2017)](#android-log-based-key-extraction-hackit-2017)
 - [Native JNI Key Extraction via Memory Dump and Smali Patching (HackIT 2017)](#native-jni-key-extraction-via-memory-dump-and-smali-patching-hackit-2017)
@@ -135,37 +135,14 @@ public class Main4Activity extends AppCompatActivity {
 
 ---
 
-## Frida Firebase Cloud Functions Bypass (BSidesSF 2026)
+## Firebase 客户端与服务端信任边界
 
-**Pattern (vinyl-drop, doremi):** Android app validates actions (QR codes, purchases) via Firebase Cloud Functions. The expected payload format includes the Firebase UID, a value, and a timestamp. Use Frida to hook the app post-login, construct a valid payload, and call the Cloud Function directly.
+原仓库 BSidesSF 2026 案例记录的可复用线索是：从 Firebase 依赖、调用位置和请求构造识别客户端/服务端边界。保留其分析思路，不把原案例结论推广为所有 Firebase 应用的漏洞。
 
-```javascript
-// Frida hook to bypass QR validation
-Java.perform(function() {
-    var FirebaseFunctions = Java.use('com.google.firebase.functions.FirebaseFunctions');
-    var FirebaseAuth = Java.use('com.google.firebase.auth.FirebaseAuth');
-
-    // Get current user UID after login
-    var auth = FirebaseAuth.getInstance();
-    var uid = auth.getCurrentUser().getUid();
-
-    // Construct valid payload: uid + amount + timestamp
-    var unixMs = Java.use('java.lang.System').currentTimeMillis();
-    var payload = uid + "+100+" + unixMs;
-
-    // Call the Cloud Function directly
-    var functions = FirebaseFunctions.getInstance();
-    var data = Java.use('java.util.HashMap').$new();
-    data.put("payload", payload);
-    functions.getHttpsCallable("validateScanPayload").call(data);
-});
-```
-
-**Key insight:** Firebase AppCheck and Cloud Functions rely on the client to construct valid payloads. Post-authentication, Frida can hook the app to call any Cloud Function with arbitrary parameters, bypassing client-side validation (QR scanning, payment processing, etc.).
-
-**When to recognize:** Android app with `google-services.json`, Firebase dependencies in `build.gradle`, Cloud Function calls in decompiled code.
-
-**References:** BSidesSF 2026 "vinyl-drop"
+- 静态定位 Cloud Function 名称、输入 schema、用户标识来源及时间字段，再关联登录后调用与返回结果。
+- 区分客户端生成的数据、认证身份、App Check 与服务端业务校验。能够构造参数或调用函数不证明有权完成相应操作。
+- 用授权测试账户与测试数据核对输入来源、重放/过期处理和服务端拒绝路径，记录请求与响应，不根据客户端函数返回自行宣布成功。
+- 动态验证使用当前 Luma API 与目标专用 instrument。**未确认 Luma 内置 Firebase 配方**，也不代替业务授权分析或服务端证据。
 
 ---
 
@@ -346,23 +323,14 @@ console.log('Hidden methods:', hidden);
 
 ---
 
-## Frida Android Certificate Pinning Bypass (h1702ctf 2017)
+## Android JNI 数据边界与证书固定
 
-APK uses OkHttp `CertificatePinner` for SSL pinning. Rather than setting up a MITM proxy or patching the APK, use Frida to directly invoke native JNI methods on loaded classes.
+原仓库 h1702ctf 2017 记录中的方法是：当目标信息由 JNI 方法生成时，可以先分析进程内的数据来源，不必把证书固定作为所有分析的前置障碍。
 
-```javascript
-Java.perform(function() {
-    var Requestor = Java.use("com.h1702ctf.ctfone.Requestor");
-    console.log("hName: " + Requestor.hName());
-    console.log("hVal: " + Requestor.hVal());
-});
-```
-
-Calling `hName()` and `hVal()` returns the HTTP header name and value needed to bypass the server-side check — no cert pinning bypass required because the secret is in the class methods themselves.
-
-**Key insight:** Frida can invoke native JNI methods directly on a loaded class — no need to bypass cert pinning at network layer or fully reverse the native binary.
-
-**References:** h1702ctf 2017
+- 定位 Java 声明、native 注册、库加载和返回值消费者，区分生成请求字段的方法与真正执行 TLS 校验的位置。
+- 优先观察应用已有调用；若必须主动调用，核对初始化、对象、线程、签名与副作用，并限定授权实验。
+- 比较返回值与最终发送字段，考虑编码、缓存与时间窗口。获得客户端字段不等于已验证服务端授权边界，也不等于绕过 TLS 校验。
+- **需按目标实现：Luma 提供调用/观测基础，未确认内置此案例配方。** bridge 与目标方法行为需另行验证。
 
 ---
 

@@ -53,12 +53,15 @@ GENERATED_AT=$(date '+%Y-%m-%d %H:%M:%S %z')
     echo "| 能力 | 工具可用 | MCP 已注册 | 服务在线 | 可自动安装 | 安装方式 |"
     echo "|------|---------|-----------|---------|-----------|---------|"
 
-    CAPABILITY_NAMES=("jadx" "apktool" "jeb-pro" "binaryninja" "frida" "idalib-mcp" "jshookmcp" "reqable-mcp" "xquik-mcp" "anything-analyzer" "idapro" "r2" "adb" "agent-browser" "ghidra-mcp" "seclists" "proxycat" "burpsuite-mcp" "nmap" "sqlmap" "hashcat" "hydra" "gobuster" "ffuf" "msfconsole" "nuclei" "pwntools" "bkcrack")
+    CAPABILITY_NAMES=("jadx" "apktool" "jeb-pro" "binaryninja" "frida-luma" "idalib-mcp" "jshookmcp" "reqable-mcp" "xquik-mcp" "anything-analyzer" "idapro" "r2" "adb" "agent-browser" "ghidra-mcp" "seclists" "proxycat" "burpsuite-mcp" "nmap" "sqlmap" "hashcat" "hydra" "gobuster" "ffuf" "msfconsole" "nuclei" "pwntools" "bkcrack")
 
     for cap_name in "${CAPABILITY_NAMES[@]}"; do
         # 检查工具是否可用
         tool_available="✗"
         case "$cap_name" in
+            frida-luma)
+                tool_available="—"
+                ;;
             jeb-pro)
                 if command -v jeb &>/dev/null || [[ -x "$HOME/tools/JEB/jeb" ]] || [[ -x "$HOME/JEB/jeb" ]] || [[ -x "/opt/jeb/jeb" ]]; then
                     tool_available="✓"
@@ -88,6 +91,9 @@ GENERATED_AT=$(date '+%Y-%m-%d %H:%M:%S %z')
             xquik-mcp) mcp_name="xquik" ;;
         esac
         mcp_check=$(check_mcp_registered "$mcp_name")
+        if [[ "$cap_name" == "frida-luma" && "$mcp_check" != "true" ]]; then
+            mcp_check=$(check_mcp_registered "frida-luma-mcp")
+        fi
         if [[ "$mcp_check" == "true" ]]; then
             mcp_registered="✓"
         fi
@@ -116,7 +122,7 @@ GENERATED_AT=$(date '+%Y-%m-%d %H:%M:%S %z')
             jadx|ghidra-mcp|seclists)
                 bootstrap_kind="github-release"
                 ;;
-            frida|idalib-mcp|proxycat|pwntools)
+            idalib-mcp|proxycat|pwntools)
                 bootstrap_kind="pip-package"
                 ;;
             jshookmcp|reqable-mcp|agent-browser)
@@ -125,7 +131,7 @@ GENERATED_AT=$(date '+%Y-%m-%d %H:%M:%S %z')
             xquik-mcp)
                 bootstrap_kind="remote-http-mcp"
                 ;;
-            jeb-pro|binaryninja)
+            frida-luma|jeb-pro|binaryninja)
                 bootstrap_kind="manual"
                 can_auto="✗"
                 ;;

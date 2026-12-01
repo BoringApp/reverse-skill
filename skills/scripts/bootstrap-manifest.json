@@ -11,6 +11,19 @@
   },
   "capabilities": [
     {
+      "name": "frida-luma",
+      "docsUrl": "skills/ops/frida-runtime.md",
+      "bootstrapKind": "manual",
+      "canAutoInstall": false,
+      "mcpNames": [
+        "frida-luma",
+        "frida-luma-mcp"
+      ],
+      "verificationMode": "registration-only",
+      "manualInstallHint": "Register the independent frida-luma-mcp using its README in the explicitly selected client. Configure LUMA_FRIDA_REMOTE and a project data volume.",
+      "note": "Registration is configuration only; verify live tools and target connectivity separately."
+    },
+    {
       "name": "jadx",
       "bootstrapKind": "github-release-zip",
       "repo": "skylot/jadx",
@@ -42,24 +55,6 @@
       "canAutoInstall": false,
       "verifyCommand": "jeb_wincon",
       "manualInstallHint": "JEB Pro is commercial. Obtain a valid license from PNF Software, install it manually, then run refresh-tool-index.ps1. Optional community MCP bridges must pass the skill-supply-chain review before registration."
-    },
-    {
-      "name": "frida",
-      "bootstrapKind": "pip-package",
-      "pipPackage": "frida-tools==14.10.4",
-      "pinnedVersion": "14.10.4",
-      "docsUrl": "https://frida.re/",
-      "canAutoInstall": true,
-      "verifyCommand": "frida"
-    },
-    {
-      "name": "frida-ps",
-      "bootstrapKind": "pip-package",
-      "pipPackage": "frida-tools==14.10.4",
-      "pinnedVersion": "14.10.4",
-      "docsUrl": "https://frida.re/",
-      "canAutoInstall": true,
-      "verifyCommand": "frida-ps"
     },
     {
       "name": "idalib-mcp",

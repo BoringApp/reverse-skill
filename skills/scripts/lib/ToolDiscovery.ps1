@@ -169,28 +169,6 @@ function Get-ReverseToolCatalog {
             )
         }
         [pscustomobject]@{
-            Name = 'frida'
-            Skill = 'apk-reverse'
-            Purpose = 'Frida 动态注入'
-            FixedVersion = '14.10.4'
-            VersionArgs = @()
-            Fallbacks = @(
-                [pscustomobject]@{ Type = 'command'; Value = 'frida' },
-                [pscustomobject]@{ Type = 'path'; Value = (Join-ReverseOptionalPath -Path $appData -ChildPath 'Python\Python3xx\Scripts\frida.exe') }
-            )
-        }
-        [pscustomobject]@{
-            Name = 'frida-ps'
-            Skill = 'apk-reverse'
-            Purpose = 'Frida 进程枚举'
-            FixedVersion = '14.10.4'
-            VersionArgs = @()
-            Fallbacks = @(
-                [pscustomobject]@{ Type = 'command'; Value = 'frida-ps' },
-                [pscustomobject]@{ Type = 'path'; Value = (Join-ReverseOptionalPath -Path $appData -ChildPath 'Python\Python3xx\Scripts\frida-ps.exe') }
-            )
-        }
-        [pscustomobject]@{
             Name = 'r2'
             Skill = 'radare2'
             Purpose = 'radare2 主分析器'

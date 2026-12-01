@@ -181,12 +181,12 @@ Usage:
   bash skills/scripts/bootstrap-reverse.sh --list
 
 Capabilities (parity with bootstrap-reverse.ps1):
-  jadx apktool frida frida-ps idalib-mcp jshookmcp reqable-mcp xquik-mcp anything-analyzer idapro
+  jadx apktool frida-luma idalib-mcp jshookmcp reqable-mcp xquik-mcp anything-analyzer idapro
   r2 rabin2 adb agent-browser ghidra-mcp seclists proxycat burpsuite-mcp
   nmap pentestswarm binwalk yara pwntools
 
 Examples:
-  bash skills/scripts/bootstrap-reverse.sh jadx apktool frida
+  bash skills/scripts/bootstrap-reverse.sh jadx apktool
   bash skills/scripts/bootstrap-reverse.sh jshookmcp --mcp-host=codex
   bash skills/scripts/bootstrap-reverse.sh reqable-mcp --mcp-host=claude
   bash skills/scripts/bootstrap-reverse.sh idapro --start-services --mcp-host=both
@@ -202,7 +202,7 @@ EOF
 }
 
 ALL_CAPABILITIES=(
-  jadx apktool jeb-pro frida frida-ps idalib-mcp jshookmcp reqable-mcp xquik-mcp anything-analyzer idapro
+  jadx apktool jeb-pro frida-luma idalib-mcp jshookmcp reqable-mcp xquik-mcp anything-analyzer idapro
   r2 rabin2 adb agent-browser ghidra-mcp seclists proxycat burpsuite-mcp
   nmap pentestswarm binwalk yara pwntools
 )
@@ -706,15 +706,6 @@ ensure_apktool() {
   esac
 }
 
-ensure_frida_tools() {
-  ensure_python_runtime || return 1
-  if has_cmd frida && has_cmd frida-ps; then log_ok "frida-tools ready"; return 0; fi
-  local package
-  package=$(manifest_field frida pipPackage) || return 1
-  pipx install --force "$package" || return 1
-  export PATH="$HOME/.local/bin:$PATH"
-}
-
 ensure_idalib_mcp() {
   ensure_python_runtime || return 1
   if has_cmd ida-pro-mcp; then log_ok "ida-pro-mcp ready: $(cmd_path ida-pro-mcp)"; return 0; fi
@@ -997,7 +988,6 @@ status_json_line() {
 cap_depends() {
   case "$1" in
     idapro) echo "idalib-mcp idapro" ;;
-    frida-ps) echo "frida frida-ps" ;;
     rabin2) echo "r2 rabin2" ;;
     *) echo "$1" ;;
   esac
@@ -1024,7 +1014,11 @@ ensure_capability() {
     jeb-pro) ensure_jeb_pro ;;
     jadx) ensure_jadx ;;
     apktool) ensure_apktool ;;
-    frida|frida-ps) ensure_frida_tools ;;
+    frida-luma)
+      manual_required frida-luma "$(manifest_field frida-luma manualInstallHint)"
+      LAST_CAPABILITY_MANUAL=true
+      MANUAL_REQUIRED=true
+      ;;
     idalib-mcp) ensure_idalib_mcp ;;
     jshookmcp) ensure_jshookmcp ;;
     reqable-mcp) ensure_reqable_mcp ;;

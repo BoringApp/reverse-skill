@@ -58,7 +58,7 @@ Route tasks to the most appropriate skill module by target type, user intent, an
 | LLM / AI application | `llm-security/` — OWASP LLM Top 10 + ASI Top 10 | Prompt injection, Agent security |
 | API / REST / GraphQL | `api-security/` — BOLA/BFLA/JWT/OAuth | `pentest-tools/` for scanning |
 | Supply chain / SBOM / CI-CD | `supply-chain-security/` — Trivy/Syft/Gitleaks | — |
-| iOS app (IPA) | `mobile-reverse/` — class-dump/Hopper/Frida iOS | `reverse-engineering/platforms.md` |
+| iOS app (IPA) | `mobile-reverse/` — ipsw/Hopper/Luma MCP | `reverse-engineering/platforms.md` |
 | **CTF competition (full stack)** | `../CTF-Sandbox-Orchestrator/ctf-sandbox-orchestrator/SKILL.md` — master entry | Route to 40+ sub-skills by evidence |
 | **CTF ZIP / PKZIP archive** | `../CTF-Sandbox-Orchestrator/competition-zip-archive/SKILL.md` — legacy ZipCrypto + `bkcrack` known plaintext | Use before password brute force |
 | Web runtime / API | `../CTF-Sandbox-Orchestrator/competition-web-runtime/SKILL.md` | — |
@@ -78,7 +78,7 @@ Route tasks to the most appropriate skill module by target type, user intent, an
 | "582KB JS 文件不是 WASM / 大 JS 文件逆向" | `reverse-engineering/dsl-vm-reverse/SKILL.md` — classify DSL VM first |
 | "decompile / IDA analyze" | `ida-reverse/SKILL.md` — IDA MCP workflow |
 | "recover source / disassemble" | `reverse-engineering/SKILL.md` + `ida-reverse/` |
-| "Frida hook / dynamic inject" | `reverse-engineering/tools-dynamic.md` — Frida section |
+| "Frida hook / dynamic inject" | `ops/frida-runtime.md` — independent Luma MCP |
 | "radare2 / r2 analyze" | `radare2/SKILL.md` — CLI workflow |
 | "find frontend signature / encrypted params" | `js-reverse/SKILL.md` — Observe→Capture→Rebuild |
 | "jshookmcp / JS hook / CDP debug" | `js-reverse/SKILL.md` — same JS/Web chain |
@@ -161,7 +161,7 @@ Route tasks to the most appropriate skill module by target type, user intent, an
 | "Collaborator / OOB testing" | `pentest-tools/references/burpsuite-mcp-guide.md` |
 | "API security / GraphQL / JWT attack" | `api-security/SKILL.md` — REST/GraphQL/JWT/OAuth |
 | "supply chain security / SBOM / SCA" | `supply-chain-security/SKILL.md` — Trivy/Syft/Gitleaks |
-| "iOS reverse / IPA / Mach-O" | `mobile-reverse/SKILL.md` — class-dump/Hopper/Frida iOS |
+| "iOS reverse / IPA / Mach-O" | `mobile-reverse/SKILL.md` — ipsw/Hopper/Luma MCP |
 | "Objection / SSL Pinning bypass" | `mobile-reverse/SKILL.md` — dynamic instrumentation |
 | "YARA / malware detection rules" | `malware-analysis/SKILL.md` — YARA/Sigma/IOC |
 | "N-day / patch diff / CVE reproduction" | `patch-diff-exploit/SKILL.md` |
@@ -221,7 +221,7 @@ Do NOT force the user to repeatedly confirm "this is CTF/local." Carry the CTF/l
 | IDA Pro (idapro_*) | `ida-reverse/` — MCP HTTP server + 72 tools |
 | radare2 (r2/rabin2/rasm2) | `radare2/` — CLI + recon.ps1 |
 | jadx / apktool | `apk-reverse/` — decode.ps1 / manifest-summary.ps1 |
-| Frida | `reverse-engineering/tools-dynamic.md` |
+| Frida | `ops/frida-runtime.md` |
 | GDB / GEF / pwndbg / rr | `reverse-engineering/tools.md` |
 | Ghidra (headless) | `reverse-engineering/tools.md` + Ghidra MCP |
 | Binary Ninja / binary-ninja-mcp | `binary-ninja-reverse/` — commercial GUI/API + explicit community MCP bridge on loopback |
@@ -256,7 +256,7 @@ Do NOT force the user to repeatedly confirm "this is CTF/local." Carry the CTF/l
 | Mermaid / Graphviz / PlantUML | `diagram-generator/` — diagram generation |
 | garak / PyRIT / promptfoo | `llm-security/` — LLM red team testing |
 | Trivy / Syft / Gitleaks / OSV-Scanner | `supply-chain-security/` — supply chain scanning |
-| Objection / Frida iOS / class-dump | `mobile-reverse/` — iOS dynamic analysis |
+| Luma MCP / Frida iOS / ipsw | `mobile-reverse/` — iOS dynamic analysis |
 
 Check `tool-index.md` for actual tool availability, paths, and versions. NEVER guess paths.
 
@@ -301,7 +301,7 @@ APK Reverse Path:
   ↓ If core is in .so
   ida-reverse/ or radare2/ → .so analysis
   ↓ If dynamic verification needed
-  apk-reverse/frida-run.ps1 → Frida Hook
+  ops/frida-runtime.md → Luma MCP → Frida Hook
 
 Frontend JS Reverse Path:
   js-reverse/Observe → locate target request

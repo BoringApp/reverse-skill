@@ -148,7 +148,8 @@ PRIMARY ladder: [skills/MASTER-ROUTING.md](skills/MASTER-ROUTING.md) · Full mat
 
 - **Java / JDK** — for jadx and apktool
 - **Node.js 22.12+** — for JS toolchain and MCP servers
-- **Python 3.x** — for Frida and helper scripts
+- **Python 3.x** — for helper scripts
+- **Frida dynamic analysis** — connect the independent [Luma MCP](skills/ops/frida-runtime.md).
 - **A code AI client** — Claude Code, Codex, Cursor, OpenCode, or another compatible client
 
 ### Installation
@@ -240,6 +241,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File skills/scripts/verify-routin
 powershell -NoProfile -ExecutionPolicy Bypass -File skills/scripts/smoke.ps1
 # 4. INDEX.md drift check (regenerate with extract-summaries.ps1 if dirty)
 powershell -NoProfile -ExecutionPolicy Bypass -File skills/scripts/extract-summaries.ps1 -Check
+# Python alternative (no PowerShell required):
+python3 skills/scripts/extract-summaries.py --check
+# Regenerate:
+python3 skills/scripts/extract-summaries.py
 ```
 
 GitHub Actions CI runs all of the above on **Windows + Ubuntu** for every push/PR.

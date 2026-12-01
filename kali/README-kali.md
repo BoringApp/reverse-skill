@@ -91,7 +91,7 @@ Kali 脚本应覆盖 Windows manifest 中的核心能力名，例如 `jadx`、`a
 | ffuf | ffuf | 预装 |
 | radare2 | radare2 | 预装 |
 | binwalk | binwalk | 预装 |
-| frida | python3-frida-tools | 预装或 pip |
+| frida-luma MCP | 独立服务 | [接入说明](../skills/ops/frida-runtime.md) |
 | burpsuite | burpsuite | 预装 |
 | wireshark | wireshark | 预装 |
 | nikto | nikto | 预装 |

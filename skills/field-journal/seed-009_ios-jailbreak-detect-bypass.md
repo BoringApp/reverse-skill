@@ -1,107 +1,28 @@
-# [种子] iOS 越狱检测绕过 + 抓包
+# [种子] iOS 环境检测与启动异常分析
 
 ## 场景分类
 iOS 逆向 / 移动安全测试
 
 ## 目标概述
-某 iOS 应用在越狱设备上启动即闪退或显示"环境异常"，需要绕过越狱检测才能进一步分析其 HTTP 请求。
+定位授权测试应用在测试设备上启动退出或显示“环境异常”的原因，并区分环境检查、崩溃与网络校验失败。
 
-## 完整执行链路
+## 分析流程
 
-1. 越狱机准备（Dopamine / palera1n / unc0ver）→ 装 frida-server（Cydia 源 `build.frida.re`）
-2. 把 IPA 拖到机器，AppSync Unified 装签名 → 启动确认能 `frida-ps -U`
-3. 启动 App → 闪退或弹"环境异常"
-4. 用 `frida-trace -U -i 'open' -i 'stat' -i 'access' -i 'fork' com.target.app` 看检测调用
-5. 常见命中：探测 `/Applications/Cydia.app`、`/private/var/lib/apt`、`/usr/sbin/sshd`、`fork()` 是否成功、`/etc/apt`
-6. 用 objection 一键绕过：`objection --gadget com.target.app explore -s "ios jailbreak disable"`
-7. 启动成功后用 frida hook NSURLSession 抓包，或配 mitmproxy 装系统证书
+1. 确认授权样本、设备、应用标识和实际 PID，记录启动基线及日志。
+2. 用 IDA、Hopper 或其他静态工具定位环境检查调用、调用者与结果消费分支。
+3. 通过[独立 Luma MCP](../ops/frida-runtime.md)查询 ObjC/native API 与探针模板，观察少量相关调用。
+4. 由设备工具触发行为，读取完整事件，关联启动时点、调用者与异常结果。
+5. 若需改变返回值验证因果，明确当前授权与实验条件；收尾清理任务资源。
 
-## 踩坑记录
+## 可复用经验
 
-| 问题 | 原因 | 解决方案 | 耗时 |
-|------|------|---------|------|
-| objection 绕过后还是闪退 | App 用了 SSL Pinning + 越狱检测双重 | 同时启用 `ios sslpinning disable` 与 `ios jailbreak disable` | 15min |
-| App 在启动前就检测，hook 来不及 | 越狱检测在 `+load` 或 `__attribute__((constructor))` 里 | 用 `-f` spawn 模式 + `frida-trace --aux 'spawn=1'` | 20min |
-| Hook stat 之后 App 卡住 | stat 被 hook 后部分系统调用也被影响 | 只 hook 应用 bundle 内代码触发的 stat（按 caller 过滤） | 30min |
-| Frida-server 启动后 App 仍能检测到 | App 检测了 27042 端口与 frida 字符串 | 用 `frida-server` 改名 + 改默认端口（`-l 0.0.0.0:1234`），客户端用 `-H ip:1234` | 25min |
-| mitmproxy 装证书后仍 SSL 错误 | iOS 14+ 系统证书需要在"通用 → 关于本机 → 证书信任设置"再开一道开关 | 装完证书去信任设置勾选 | 10min |
+**替代状态：方法保留，未确认 Luma 内置环境检测或 TLS 一键配方。** 系统调用、URL scheme、dyld 与调试状态需分别定位，见[检测分层](../mobile-reverse/references/anti-detection-bypass.md)。样本获取、Gadget 与签名流程见[部署边界](../mobile-reverse/references/frida-objection-deep.md)，不由附加工具自动完成。
 
-## 工具链发现
-
-- **objection** 是 iOS 安全测试的瑞士军刀，自带 jailbreak / sslpin / clipboard / keychain dump 等模块
-- **r2frida** 把 radare2 接到 frida 上，能在运行时反汇编 + 修改寄存器，比纯 frida 强得多
-- **Hopper / IDA** 反编译 iOS 二进制（iOS Mach-O 用 IDA 7+ 或 Ghidra 都行）
-- **dumpdecrypted** 已经过时，现在用 **frida-ios-dump** 脱壳
-
-## 关键代码/命令
-
-通用越狱检测 hook 模板：
-
-```javascript
-// 拦截 NSFileManager fileExistsAtPath 检测越狱目录
-var NSFileManager = ObjC.classes.NSFileManager;
-Interceptor.attach(NSFileManager['- fileExistsAtPath:'].implementation, {
-    onEnter: function (args) {
-        var path = ObjC.Object(args[2]).toString();
-        var jbPaths = [
-            '/Applications/Cydia.app',
-            '/Library/MobileSubstrate/MobileSubstrate.dylib',
-            '/bin/bash', '/usr/sbin/sshd',
-            '/etc/apt', '/private/var/lib/apt/'
-        ];
-        if (jbPaths.indexOf(path) !== -1) {
-            this.shouldFake = true;
-            console.log('[+] Hide JB path: ' + path);
-        }
-    },
-    onLeave: function (retval) {
-        if (this.shouldFake) retval.replace(0);
-    }
-});
-
-// 拦截 fork() —— 越狱机能 fork，非越狱机返回 -1
-var fork = Module.findExportByName(null, 'fork');
-Interceptor.replace(fork, new NativeCallback(function () {
-    return -1;
-}, 'int', []));
-```
-
-一键脱壳（用于上传 jadx 等的反编译）：
-
-```bash
-frida-ios-dump -l com.target.app
-# 输出 Payload/TargetApp.app + 已脱壳 Mach-O
-```
-
-## 对本包的改进建议
-
-- 新增子 skill `ios-reverse/`（与 `apk-reverse/` 平行），覆盖：脱壳、越狱检测绕过、SSL Pin、Keychain dump、frida-ios-dump、`+load` 时机
-- 现有 `apk-reverse/` 不应承担 iOS 内容，避免混淆
-
-## 可复用的模式/脚本片段
-
-**iOS 安全测试速查**：
-
-```text
-1. 越狱环境准备（Dopamine 16.x / palera1n 旧版）
-2. frida-ios-dump 脱壳
-3. otool / class-dump 看类层级
-4. objection 起 console
-5. ios jailbreak disable
-6. ios sslpinning disable
-7. mitmproxy 抓包（系统证书 + 信任设置双开）
-8. 关键逻辑找完后用 IDA / Hopper 静态深挖
-```
-
-## 进化动作
-- [ ] **建议新增 ios-reverse skill**（当前路由矩阵 iOS 走 reverse-engineering/platforms.md，不够细）
-- [ ] bootstrap manifest 增加 frida-ios-dump
-- [ ] 增加"iOS 安全测试 Checklist"到 references/
-
-## 环境信息
-- 越狱设备: iPhone X（iOS 16.5）+ Dopamine 1.1.7
-- 主机: macOS 13+ / Kali（mitmproxy + frida-tools）
-- frida-server-ios: 16.x
+- `+load` 或初始化函数可能早于普通 attach；必须确认实际注入与恢复时序。
+- 文件查询等系统函数调用频繁，优先按应用调用者与目标路径缩小取样范围。
+- 环境检查和 TLS 校验可能同时存在，应分别定位，不能以一次启动成功推断所有问题解决。
+- 安装证书与启用系统信任是不同条件，记录实际设置和错误位置。
+- MCP、设备通道与 Frida 服务端点分别检查；端口以部署配置为准。
 
 ## 脱敏要求
-本条目为种子数据，基于公开技术模式编写，不涉及真实目标。Bundle ID `com.target.app` 为占位符。
+本条目为基于公开技术模式的种子案例，不代表真实目标或已通过的环境验证。

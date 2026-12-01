@@ -5,6 +5,10 @@ description: Use for authorized macOS and Mach-O reverse engineering including c
 
 # macOS / Mach-O Reverse Engineering
 
+## Frida 接入
+
+Frida 动态分析走[独立 Luma MCP](../ops/frida-runtime.md)；本包保留方法，API 与模板查询服务。
+
 ## ACTION REQUIRED（读完后立刻执行）
 
 1. `NOW`: 读取 `../field-journal/precedent-reverse.md`
@@ -34,7 +38,7 @@ otool -L target
 ### 2. 静态
 
 ```text
-□ class-dump / swift-demangle / Hopper / Ghidra / IDA
+□ ipsw（Mach-O / ObjC / Swift 元数据）/ swift-demangle / Hopper / Ghidra / IDA
 □ 字符串与 XPC 服务名、TCC 敏感 API
 □ LC_LOAD_dylib 依赖与 rpath
 ```
@@ -53,7 +57,7 @@ otool -L target
 |------|------|
 | otool / nm / codesign | 系统自带 |
 | Hopper / Ghidra / IDA | 反编译 |
-| class-dump / dsdump | ObjC |
+| ipsw | Mach-O / ObjC / Swift 元数据 |
 | Frida / lldb | 动态 |
 | jtool2 | Mach-O |
 

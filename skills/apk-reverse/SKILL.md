@@ -1,7 +1,13 @@
 ---
 name: apk-reverse
-description: 在 CLI 环境下做 Android APK 逆向时使用。适用于 APK 解包、Java 反编译、smali 修改、重打包、Frida 动态 Hook，以及按需切换到 so/native 分析。优先使用本机已安装的 jadx、apktool、frida、adb、ida-reverse、radare2。
+description: 分析 Android APK 的 Java、Manifest、smali 与打包结构，按需转入 native 分析。使用 jadx、apktool、adb 等静态和构建工具，通过独立 Luma MCP 进行 Frida 动态验证。
 ---
+
+## Frida 接入
+
+Frida 动态分析走[独立 Luma MCP](../ops/frida-runtime.md)；本包保留方法，API 与模板查询服务。
+
+需要确定观测点时读[专项分析配方](references/frida-cookbook.md)；遇到环境或 TLS 检测时读[第三方配方评估](references/frida-bypass-kit.md)。这些方法保留在本包，不能假定 Luma 已内置相应业务脚本。
 
 ## ACTION REQUIRED（读完后立刻执行）
 
@@ -27,20 +33,16 @@ description: 在 CLI 环境下做 Android APK 逆向时使用。适用于 APK �
 - 用 Frida 做 Java/native 动态 Hook
 - APK 内含 `.so` 时切到 native 分析
 
-## 当前机器已验证可用的 CLI 工具
+## 工具选择
 
-- `jadx` `1.5.5`
-- `apktool` `3.0.2`
-- `frida-ps` `17.9.6`
-- `adb`
-- `java`
+静态与构建工具以当前 tool-index 为准；Frida 连接、API 与模板以独立 MCP 的实际返回为准。
 
 ## 优先使用脚本的场景
 
-以下流程高频且参数容易出错，优先用 skill 自带脚本：
+以下静态/打包流程可用 skill 自带脚本；依照 RULES 的脚本执行与安装授权边界使用：
 
 - 一次性完成 `jadx + apktool` 落盘并产出摘要：`scripts/decode.ps1`
-- Frida 设备检查、进程列举、spawn/attach 注入：`scripts/frida-run.ps1`
+- Frida 动态插桩：[独立 Luma MCP](../ops/frida-runtime.md)
 - 重建、对齐、签名、安装 APK：`scripts/rebuild-sign-install.ps1`
 - 快速抽取 Manifest 关键组件与权限：`scripts/manifest-summary.ps1`
 
@@ -48,7 +50,6 @@ description: 在 CLI 环境下做 Android APK 逆向时使用。适用于 APK �
 
 - `adb devices`
 - `adb logcat`
-- `frida-ps -U`
 - `jadx --version`
 - `apktool --version`
 
@@ -68,21 +69,6 @@ description: 在 CLI 环境下做 Android APK 逆向时使用。适用于 APK �
 ```powershell
 pwsh -File "<skill-root>\apk-reverse\scripts\decode.ps1" -ApkPath "D:\DOWNLOAD\app.apk" -Clean
 pwsh -File "<skill-root>\apk-reverse\scripts\decode.ps1" -ApkPath "D:\DOWNLOAD\app.apk" -Name demo -SkipJadx
-```
-
-### `scripts/frida-run.ps1`
-
-用途：
-
-- 统一 Frida 的设备、进程、spawn/attach 入口
-- 避免手写参数时混淆 `-f`、`-n`、`-U`
-
-示例：
-
-```powershell
-pwsh -File "<skill-root>\apk-reverse\scripts\frida-run.ps1" -ListDevices
-pwsh -File "<skill-root>\apk-reverse\scripts\frida-run.ps1" -Usb -ListProcesses
-pwsh -File "<skill-root>\apk-reverse\scripts\frida-run.ps1" -Usb -Spawn -Package com.example.app -ScriptPath "D:\hooks\test.js"
 ```
 
 ### `scripts/rebuild-sign-install.ps1`
@@ -174,21 +160,9 @@ apktool d app.apk -o apktool_out
 apktool b apktool_out -o rebuilt.apk
 ```
 
-### `frida`
+### Frida runtime
 
-用于：
-
-- 动态观察 Java 方法调用
-- Hook native 导出函数
-- 绕过 root 检测、证书校验、调试检测
-
-常用命令：
-
-```bash
-frida-ps -U
-frida -U -f com.example.app -l hook.js
-frida-trace -U -f com.example.app -j '*!*certificate*'
-```
+优先使用已连接的 Luma MCP。参考[接入约定](../ops/frida-runtime.md)与服务器模板；Android Java bridge 和启动阶段行为分别验证。
 
 ### `adb`
 
@@ -307,8 +281,8 @@ pwsh -File "<skill-root>\apk-reverse\scripts\rebuild-sign-install.ps1" -ProjectD
 
 建议：
 
-- 简单一次性命令直接用 `frida-*`
-- 需要稳定复用的注入流程优先走 `scripts/frida-run.ps1`
+- 不因 MCP 缺失或调用超时自动改用 `frida-*`
+- 用独立 Luma MCP 检查实际会话、编译结果与事件，再决定下一步
 
 ### 6. Native `.so` 分流
 
@@ -354,12 +328,10 @@ apktool d app.apk -o apktool_out
 # 重建 APK
 apktool b apktool_out -o rebuilt.apk
 
-# 设备与进程
+# 设备
 adb devices
-frida-ps -U
 
-# 启动并注入
-frida -U -f com.example.app -l hook.js
+# Frida 动态分析通过独立 Luma MCP，见接入文档。
 ```
 
 ---
@@ -369,7 +341,7 @@ frida -U -f com.example.app -l hook.js
 **上游入口**: `skills/SKILL.md`（总控）、`routing.md`
 **下游出口**:
 - 核心逻辑在 `.so` → `ida-reverse/` 或 `radare2/`
-- 需动态 Hook/验证 → `reverse-engineering/tools-dynamic.md`（Frida 章节）
+- 需动态 Hook/验证 → `ops/frida-runtime.md`（独立 MCP 接入）
 - 通用逆向方法论 → `reverse-engineering/SKILL.md`
 
 **同级关联模块**: `reverse-engineering/`（.so 分析和 Frida 进阶用法）
@@ -378,7 +350,7 @@ frida -U -f com.example.app -l hook.js
 
 ## 按需自举（On-Demand Bootstrap）
 
-本 skill 的入口脚本已接入统一自举系统。缺少工具时不会直接报错，而是自动尝试安装。
+静态与构建脚本接入统一自举系统；安装步骤必须已经包含在用户批准的计划中。Frida 运行环境由独立 MCP 管理。
 
 ### 自动化能力边界
 
@@ -387,7 +359,7 @@ frida -U -f com.example.app -l hook.js
 | jadx | ✓ | GitHub Release ZIP | 自动下载解压到 `%USERPROFILE%\Tools\jadx\` |
 | apktool | ✓ | GitHub Release JAR + wrapper | 自动下载 jar 并生成 bat 到 `%USERPROFILE%\Tools\apktool\` |
 | JEB Pro | ✗ | 用户手动安装并提供有效许可证 | 可选的 Android / ARM 交叉验证工具；第三方 MCP bridge 需单独审计 |
-| frida / frida-ps | ✓ | pip install frida-tools | 需要 Python 已安装 |
+| frida-luma | ✗ | 在选定客户端注册独立 MCP | 使用服务的实时 API 与模板 |
 | adb | ✓ | winget / fallback path | 自动安装 Android Platform-Tools |
 | zipalign | ✗ | 需手动安装 Android Build-Tools | `sdkmanager "build-tools;35.0.0"` |
 | apksigner | ✗ | 需手动安装 Android Build-Tools | 同上 |
@@ -396,7 +368,6 @@ frida -U -f com.example.app -l hook.js
 
 - `scripts/decode.ps1`：缺 jadx 或 apktool 时自动调用 `bootstrap-reverse.ps1`
 - `scripts/rebuild-sign-install.ps1`：缺 adb 或 apktool 时自动调用 bootstrap
-- `scripts/frida-run.ps1`：当前仍为手动检查（frida 通常已通过 pip 安装）
 
 ### 自举失败时
 

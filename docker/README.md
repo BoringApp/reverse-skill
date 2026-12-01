@@ -47,7 +47,7 @@ docker run --rm -it \
 | Base OS | `kalilinux/kali-rolling` |
 | Runtimes | Python 3 + pipx, Node.js/npm, OpenJDK 17, git, jq |
 | Apt analysis CLIs | binwalk, apktool, adb, radare2, seclists, nmap, sqlmap, hashcat, hydra, gobuster, ffuf |
-| pipx tools | `frida-tools==14.10.4` (manifest pin) |
+| Dynamic instrumentation | Connect the independent Luma MCP; no embedded Frida runtime |
 | Package source | This repo mounted at `/opt/reverse-skill` (live code, no stale bake) |
 | Cases | Named volume `work/` for `work/<case>/` artifacts |
 | Bootstrap | Optional `BOOTSTRAP=true` build-arg runs Kali tool-index refresh at image build |

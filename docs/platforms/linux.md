@@ -36,7 +36,7 @@ python3 -m pipx ensurepath
 | jadx | GitHub release ZIP | custom install under `~/tools/jadx` | Ubuntu apt may not have `jadx`. |
 | apktool | `sudo apt install apktool` | official `apktool.jar` + wrapper | Distro package may be old. |
 | adb | `sudo apt install adb` | official Android platform-tools | Use official platform-tools for latest devices. |
-| Frida | `pipx install frida-tools` | venv + `pip install frida-tools` | Provides `frida`, `frida-ps`, `frida-trace`. |
+| Frida runtime | Independent Luma MCP | [Integration](../../skills/ops/frida-runtime.md) | Configure the endpoint in the selected MCP client. |
 | radare2 | GitHub release / build from source | distro package when available | Ubuntu 22.04 may not provide a candidate. |
 | Ghidra | GitHub release ZIP | Flatpak / distro package | Java required. |
 | IDA Pro | manual Linux installer | — | Commercial tool; set `IDADIR` or document local path. |
@@ -74,14 +74,6 @@ jadx --version
 ```
 
 If the release filename changes, download the latest Linux/ZIP asset from <https://github.com/skylot/jadx/releases>.
-
-### Frida via pipx
-
-```bash
-pipx install frida-tools
-frida --version
-frida-ps --version
-```
 
 ### radare2
 
@@ -180,7 +172,7 @@ bash skills/scripts/bootstrap-reverse.sh --list
 Install ordinary capabilities without selecting an Agent client:
 
 ```bash
-bash skills/scripts/bootstrap-reverse.sh jadx apktool frida
+bash skills/scripts/bootstrap-reverse.sh jadx apktool
 ```
 
 For MCP registration, select the target client explicitly:
@@ -218,7 +210,6 @@ npx -v
 jadx --version || true
 apktool --version || true
 adb version || true
-frida --version || true
 r2 -v || true
 ghidraRun 2>/dev/null || true
 bash skills/scripts/refresh-tool-index.sh

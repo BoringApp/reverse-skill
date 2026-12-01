@@ -1,5 +1,7 @@
 ﻿# CTF Reverse - Advanced Tools & Deobfuscation
 
+Frida 动态验证通过[独立 Luma MCP](../ops/frida-runtime.md)执行；具体 API 与探针模板从连接的服务查询。
+
 Advanced tooling for commercial packers/protectors, binary diffing, deobfuscation frameworks, emulation, and symbolic execution beyond angr.
 
 ## Table of Contents
@@ -86,23 +88,10 @@ readelf -S binary | grep ".vmp"
 
 ### CTF Strategy
 
-```python
-# Trace VM execution dynamically to extract operations on flag
-# Hook VM handler dispatch to log opcode + operands
+动态观察 VM 时，从静态结果定位 dispatcher、handler 表与 VM 状态，记录 opcode、操作数、虚拟栈及输入数据的关联；不能假定 handler 索引总在某个固定寄存器。按当前样本地址与 ABI，通过 Luma 编写定向 instrument，再对照静态语义。
 
-import frida
+**未被自动替代：VM 指令解码与去虚拟化配方。** Luma 的 Hook/trace 提供证据，状态机恢复和 handler 含义仍由分析流程完成。
 
-script = """
-var vm_dispatch = ptr('0x...');  // Address of handler table jump
-Interceptor.attach(vm_dispatch, {
-    onEnter(args) {
-        // Log handler index and stack state
-        var handler_idx = this.context.rax;  // or whichever register
-        console.log('Handler:', handler_idx, 'RSP:', this.context.rsp);
-    }
-});
-"""
-```
 
 **Key insight:** Full devirtualization is rarely needed for CTF. Focus on tracing what operations are performed on your input. Hook comparison/crypto functions called from within the VM.
 

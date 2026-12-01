@@ -1,5 +1,7 @@
 # CTF Reverse - Platform-Specific Reversing
 
+Frida 动态验证通过[独立 Luma MCP](../ops/frida-runtime.md)执行；具体 API 与探针模板从连接的服务查询。
+
 macOS/iOS, embedded/IoT firmware, kernel driver, and automotive reverse engineering.
 
 ## Table of Contents
@@ -75,7 +77,7 @@ codesign -f -s - binary
 
 ```bash
 # Dump Objective-C class info
-class-dump binary > classes.h
+ipsw class-dump binary --headers --output ./headers
 # Shows: @interface, @protocol, method signatures with types
 
 # Runtime inspection with lldb
@@ -97,7 +99,8 @@ objc_msgSend(obj, "checkPassword:", input)
 # Cross-reference selectors to find implementations
 ```
 
-**class-dump alternatives:**
+**Additional metadata inspection (where available):**
+- `ipsw macho info binary --objc --objc-refs` — inspect ObjC metadata in the container
 - `dsdump` — faster, supports Swift + Objective-C
 - `otool -oV binary` — dump Objective-C segments
 - Ghidra: Enable "Objective-C" analyzer in Analysis Options
@@ -145,40 +148,17 @@ unzip app.ipa -d extracted/
 ls extracted/Payload/*.app/
 
 # Check if encrypted (App Store encryption / FairPlay DRM)
-otool -l extracted/Payload/*.app/binary | grep -A4 "LC_ENCRYPTION_INFO"
+ipsw macho info extracted/Payload/Target.app/binary --loads
+# Inspect LC_ENCRYPTION_INFO / LC_ENCRYPTION_INFO_64 for the chosen slice
 # cryptid = 1 means encrypted, 0 means decrypted
 
-# Decrypt with frida-ios-dump (requires jailbroken device)
-# Or use Clutch / bfdecrypt on device
-frida-ios-dump -H jailbroken_ip -p 22 "App Name"
-
 # Analyze decrypted binary
-class-dump decrypted_binary > headers.h
+ipsw class-dump decrypted_binary --headers --output ./headers
 ```
 
-**Jailbreak detection and bypass:**
-```javascript
-// Common jailbreak checks:
-// 1. Check for Cydia/Sileo
-// 2. Check /private/var/lib/apt
-// 3. fork() succeeds (sandboxed apps can't fork)
-// 4. Open /etc/apt, /bin/sh with write
-// 5. Check for substrate/substitute libraries
+**Environment checks:**
 
-// Frida bypass:
-var paths = ["/Applications/Cydia.app", "/bin/sh", "/etc/apt",
-             "/private/var/lib/apt", "/usr/bin/ssh"];
-Interceptor.attach(Module.findExportByName(null, "access"), {
-    onEnter(args) {
-        this.path = Memory.readUtf8String(args[0]);
-    },
-    onLeave(retval) {
-        if (paths.some(p => this.path && this.path.includes(p))) {
-            retval.replace(-1);  // File not found
-        }
-    }
-});
-```
+定位检测调用与实际分支，再通过[运行时观测](../mobile-reverse/references/runtime-observations.md)关联触发条件和返回值。
 
 ### dyld / Dynamic Linking
 

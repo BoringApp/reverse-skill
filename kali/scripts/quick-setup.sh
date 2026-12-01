@@ -153,13 +153,6 @@ else
     ok "Node.js 已可用: $(node -v)"
 fi
 
-# frida-tools
-if ! command -v frida &>/dev/null; then
-    info "安装 frida-tools ..."
-    pip3 install --break-system-packages frida-tools 2>/dev/null && ok "frida-tools 安装成功" || warn "frida-tools 安装失败"
-else
-    ok "frida 已可用"
-fi
 
 # ─── 配置 MCP 客户端 ──────────────────────────────────────────────────────────────
 

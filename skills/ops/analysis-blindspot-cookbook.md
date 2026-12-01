@@ -38,7 +38,7 @@ Trigger: contradicts confirmed Evidence/timeline; reused rejected hypothesis. Ac
 | ID | Action | Evidence |
 |----|--------|----------|
 | R54 C++ RTTI/EH | mark vtables, parse RTTI, xref virtuals | E-cpp-rtti |
-| R55 ObjC/Swift | class-dump, objc libs (Darwin) | E-objc-msg |
+| R55 ObjC/Swift | ipsw（Mach-O / ObjC / Swift 元数据）, objc libs (Darwin) | E-objc-msg |
 | R59 OLLVM tier | P0/P1/P2; P2->dynamic; pointer A-T H | E-ollvm-level |
 | R60 combo | unflatten then predicates | E-obfuscation-combo |
 | R61 integrity | detect self-hash API; lab only | E-integrity-check |

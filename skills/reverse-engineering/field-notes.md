@@ -60,7 +60,7 @@ Detailed quick notes that support [`SKILL.md`](SKILL.md). Read this file after t
   - [D Language Binary Reversing](#d-language-binary-reversing)
   - [Rust Binary Reversing](#rust-binary-reversing)
   - [Frida Dynamic Instrumentation](#frida-dynamic-instrumentation)
-  - [Frida Firebase Cloud Functions Bypass](#frida-firebase-cloud-functions-bypass)
+  - [客户端数据与服务端边界](#客户端数据与服务端边界)
   - [angr Symbolic Execution](#angr-symbolic-execution)
   - [Qiling Emulation](#qiling-emulation)
   - [VMProtect / Themida Analysis](#vmprotect--themida-analysis)
@@ -287,10 +287,11 @@ D language binaries have unique symbol mangling (not C++ style). Template-heavy,
 Binary with `core::panicking` strings and `_ZN` mangled symbols? Use `rustfilt` for demangling. Panic messages contain source paths and line numbers — `strings binary | grep "panicked"` is the fastest approach. Option/Result enums use discriminant byte (0=None/Err, 1=Some/Ok). See [languages-compiled.md](languages-compiled.md#rust-binary-reversing).
 
 ### Frida Dynamic Instrumentation
-Hook runtime functions without modifying binary. `frida -f ./binary -l hook.js` to spawn with instrumentation. Hook `strcmp`/`memcmp` to capture expected values, bypass anti-debug by replacing `ptrace` return value, scan memory for flag patterns, replace validation functions. See [tools-dynamic.md](tools-dynamic.md#frida-dynamic-instrumentation).
+Use the independent Luma MCP for a narrow runtime observation tied to a static hypothesis. Resolve the actual target, read the live API/template, collect full event evidence, and clean up task-owned resources. See [integration](../ops/frida-runtime.md).
 
-### Frida Firebase Cloud Functions Bypass
-**Pattern:** Android app validates via Firebase Cloud Functions. Post-login Frida hook constructs valid payload (UID + value + timestamp) and calls Cloud Function directly, bypassing QR/payment validation. See [languages-platforms.md](languages-platforms.md#frida-firebase-cloud-functions-bypass-bsidessf-2026).
+### 客户端数据与服务端边界
+
+Firebase 等客户端 SDK 的参数构造、JNI 返回值和实际服务端校验是不同层次。先定位数据来源和结果消费者，再验证授权测试请求；不能把“能调用客户端方法”解释为服务端接受了操作。Luma 未确认内置这两类案例配方，见[Firebase 边界](languages-platforms.md#firebase-客户端与服务端信任边界)与[JNI 数据边界](languages-platforms.md#android-jni-数据边界与证书固定)。
 
 ### angr Symbolic Execution
 Automatic path exploration to find inputs satisfying constraints. Load binary with `angr.Project`, set find/avoid addresses, call `simgr.explore()`. Constrain input to printable ASCII and known prefix for faster solving. Hook expensive functions (crypto, I/O) to prevent path explosion. See [tools-dynamic.md](tools-dynamic.md#angr-symbolic-execution).
@@ -308,7 +309,7 @@ BinDiff and Diaphora compare two binaries to highlight changes. Essential when c
 pwndbg: `context`, `vmmap`, `search -s "flag{"`, `telescope $rsp`. GEF alternative. Reverse debugging with `rr record`/`rr replay` — step backward through execution. Python scripting for brute-force and automated tracing. See [tools-advanced.md](tools-advanced.md#advanced-gdb-techniques).
 
 ### macOS / iOS Reversing
-Mach-O binaries: `otool -l` for load commands, `class-dump` for Objective-C headers. Swift: `swift demangle` for symbols. iOS apps: decrypt FairPlay DRM with frida-ios-dump, bypass jailbreak detection with Frida hooks. Re-sign patched binaries with `codesign -f -s -`. See [platforms.md](platforms.md#macos-ios-reversing).
+Mach-O binaries in the container: `ipsw macho info --loads` for load commands, `ipsw class-dump` for Objective-C headers, and `ipsw macho info --symbols --demangle` / `--swift` for symbols and Swift metadata. Supply the target binary path; these outputs are not recovered source code. iOS apps: confirm sample availability and use the [independent Luma MCP](../ops/frida-runtime.md) for authorized runtime validation. Re-sign patched binaries with `codesign -f -s -`. See [platforms.md](platforms.md#macos--ios-reversing).
 
 ### Embedded / IoT Firmware RE
 `binwalk -Me firmware.bin` for recursive extraction. Hardware: UART/JTAG/SPI flash for firmware dumps. Filesystems: SquashFS (`unsquashfs`), JFFS2, UBI. Emulate with QEMU: `qemu-arm -L /usr/arm-linux-gnueabihf/ ./binary`. See [platforms.md](platforms.md#embedded-iot-firmware-re).

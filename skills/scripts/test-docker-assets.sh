@@ -28,7 +28,6 @@ check "Dockerfile FROM kali" grep -q 'FROM kalilinux/kali-rolling' "$DOCKER_DIR/
 check "Dockerfile non-root analyst" grep -q 'USER analyst' "$DOCKER_DIR/Dockerfile"
 check "Dockerfile includes nmap" grep -Eq '^[[:space:]]+nmap[[:space:]]*\\?$' "$DOCKER_DIR/Dockerfile"
 check "Dockerfile includes radare2" grep -Eq '^[[:space:]]+radare2[[:space:]]*\\?$' "$DOCKER_DIR/Dockerfile"
-check "Dockerfile pins frida-tools" grep -q 'frida-tools==14.10.4' "$DOCKER_DIR/Dockerfile"
 check "compose mounts package" grep -q '/opt/reverse-skill' "$DOCKER_DIR/docker-compose.yml"
 check "compose work volume" grep -q 'reverse-skill-work' "$DOCKER_DIR/docker-compose.yml"
 check "compose not privileged" bash -c "! grep -q 'privileged: true' '$DOCKER_DIR/docker-compose.yml'"

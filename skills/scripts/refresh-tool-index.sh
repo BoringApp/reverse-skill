@@ -77,7 +77,6 @@ install_hint() {
     linux:jadx) echo "GitHub release: download jadx ZIP to ~/tools/jadx" ;;
     linux:apktool) echo "apt or jar: sudo apt install apktool; or official apktool.jar" ;;
     linux:adb) echo "apt or Android platform-tools: sudo apt install adb" ;;
-    linux:frida) echo "pipx: pipx install frida-tools" ;;
     linux:r2|linux:radare2) echo "GitHub/source preferred; apt if available" ;;
     linux:ghidra) echo "GitHub release ZIP or Flatpak; Java required" ;;
     linux:burpsuite) echo "manual installer/jar; then load burp-mcp-full jar" ;;
@@ -95,7 +94,6 @@ install_hint() {
     macos:jadx) echo "brew: brew install jadx" ;;
     macos:apktool) echo "brew: brew install apktool" ;;
     macos:adb) echo "brew: brew install android-platform-tools" ;;
-    macos:frida) echo "pipx: pipx install frida-tools" ;;
     macos:r2|macos:radare2) echo "brew: brew install radare2" ;;
     macos:ghidra) echo "brew: brew install ghidra or brew install --cask ghidra" ;;
     macos:burpsuite) echo "brew cask/manual: brew install --cask burp-suite" ;;
@@ -129,8 +127,6 @@ TOOLS=(
   "jadx|apk-reverse|APK Java/Kotlin decompiler|jadx|jadx --version|$HOME/tools/jadx/bin/jadx"
   "apktool|apk-reverse|APK decode and rebuild|apktool|apktool --version|"
   "adb|apk-reverse|Android device bridge|adb|adb version|$HOME/tools/android-platform-tools/platform-tools/adb"
-  "frida|reverse-engineering|Dynamic instrumentation CLI|frida|frida --version|$HOME/.local/bin/frida"
-  "frida-ps|reverse-engineering|Frida process listing|frida-ps|frida-ps --version|$HOME/.local/bin/frida-ps"
   "r2|radare2|radare2 CLI analysis|r2|r2 -v|"
   "rabin2|radare2|Binary metadata extraction|rabin2|rabin2 -v|"
   "ghidra|reverse-engineering|Ghidra reverse-engineering suite|ghidraRun,analyzeHeadless,ghidra-analyzeHeadless,ghidra|ghidraRun --version|$HOME/tools/ghidra/ghidraRun;/opt/ghidra/ghidraRun;/usr/share/ghidra/ghidraRun;/opt/ghidra/support/analyzeHeadless;/usr/share/ghidra/support/analyzeHeadless;/Applications/Ghidra.app"

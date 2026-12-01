@@ -241,7 +241,7 @@ AI 在 Kali 2026.1 环境下应该知道：
 5. **内核 6.18** — 支持最新硬件，NetHunter 无线注入补丁（QCACLD-3.0）
 6. **Wayland 全面支持** — GNOME 49 + KDE Plasma 6.5，VM 中也支持 Wayland
 7. **apt 源丰富** — `apt install ghidra`、`apt install seclists`、`apt install coercer` 等一行搞定
-8. **Python 环境完整** — python3/pip3 预装，frida-tools 直接 pip install
+8. **Python 环境** — 辅助脚本使用 python3；Frida 动态分析连接独立 Luma MCP
 9. **无权限限制** — 默认 root 或 sudo 无密码
 10. **网络工具齐全** — nc/curl/wget/socat/proxychains/chisel 等预装
 11. **SecLists 路径** — apt 安装后在 `/usr/share/seclists/`
